@@ -944,6 +944,17 @@ body.aspect-4-3 .screen-frame {
   color: #ff9aa3;
 }
 
+.warn-inline {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
 .action-stack {
   display: flex;
   flex-direction: column;

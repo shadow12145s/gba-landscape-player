@@ -57,11 +57,12 @@
         <div class="field-group">
           <span class="field-label">Multiplayer Mode</span>
           <div class="chip-row" id="modeChips">
-            <button class="chip" type="button" data-mode="dual" title="Separate Player 1 & Player 2 controllers (NES, SNES, Genesis, N64)">P1 + P2</button>
-            <button class="chip" type="button" data-mode="turn" title="Take turns controlling Player 1 (works on GBA, GB, GBC & any game)">Turn Swap</button>
-            <button class="chip" type="button" data-mode="coop" title="Both players control Player 1 at the same time">Co-op P1</button>
+            <button class="chip" type="button" data-mode="dual" title="Separate Player 1 & Player 2 ports simultaneously (NES, SNES, Genesis, N64)">P1 + P2</button>
+            <button class="chip" type="button" data-mode="coop" title="Both phones active on Player 1 simultaneously (works on GBA/GB/GBC & any game)">Both P1</button>
+            <button class="chip" type="button" data-mode="turn" title="Take turns controlling Player 1">Turn Swap</button>
           </div>
           <p id="modeDesc" class="field-hint"></p>
+          <p id="corePortHint" class="warn-inline" hidden></p>
         </div>
 
         <div id="hostIdleBox" class="action-stack">
@@ -88,7 +89,7 @@
           </div>
 
           <div id="turnBox" class="turn-box" hidden>
-            <span>Active control: <strong id="activeTurnLabel">P1</strong></span>
+            <span id="roleStatusLabel">Host: <strong>P1</strong> • Guest: <strong>P2</strong></span>
             <button id="btnSwapTurn" class="btn btn-secondary btn-sm" type="button">Swap P1 ↔ P2</button>
           </div>
 
@@ -138,8 +139,8 @@
           <span class="tb-label">P1/P2</span>
         </button>
 
-        <button id="btnQuickSwap" class="tb-btn" type="button" title="Swap active turn P1 ↔ P2" hidden>
-          <span id="quickSwapLabel" class="tb-label-always">P1</span>
+        <button id="btnQuickSwap" class="tb-btn" type="button" title="Swap P1 ↔ P2 assignment" hidden>
+          <span id="quickSwapLabel" class="tb-label-always">P1|P2</span>
         </button>
 
         <button id="btnOpenRom" class="tb-btn" type="button" title="Load ROM file">

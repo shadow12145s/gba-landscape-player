@@ -35,9 +35,9 @@ const audioTap = { ctx: null, dest: null, tapped: new WeakSet() };
 })();
 
 const MODE_INFO = {
-  dual: "Separate P1 & P2 controllers — ideal for NES, SNES, Genesis & N64 2-player games.",
-  turn: "Pass-the-controller mode — works on single-player handhelds (GBA/GB/GBC) & any game.",
-  coop: "Both P1 & P2 control Player 1 simultaneously for shared play.",
+  dual: "Simultaneous separate P1 & P2 controllers (Port 1 & Port 2) — works on NES, SNES, Genesis & N64.",
+  coop: "Both phones active simultaneously on Player 1 (OR-merged inputs) — works on GBA, GB, GBC & any game.",
+  turn: "Pass-the-controller mode — one player controls Player 1 at a time.",
 };
 
 const DUAL_CAPABLE_CORES = new Set(["nes", "snes", "segaMD", "n64"]);
@@ -96,6 +96,7 @@ const els = {
   panelJoin: document.getElementById("panelJoin"),
   modeChips: document.getElementById("modeChips"),
   modeDesc: document.getElementById("modeDesc"),
+  corePortHint: document.getElementById("corePortHint"),
   hostIdleBox: document.getElementById("hostIdleBox"),
   hostActiveBox: document.getElementById("hostActiveBox"),
   btnCreateRoom: document.getElementById("btnCreateRoom"),
@@ -106,7 +107,7 @@ const els = {
   hostStatusText: document.getElementById("hostStatusText"),
   hostPing: document.getElementById("hostPing"),
   turnBox: document.getElementById("turnBox"),
-  activeTurnLabel: document.getElementById("activeTurnLabel"),
+  roleStatusLabel: document.getElementById("roleStatusLabel"),
   btnSwapTurn: document.getElementById("btnSwapTurn"),
   btnCloseRoom: document.getElementById("btnCloseRoom"),
   joinIdleBox: document.getElementById("joinIdleBox"),
@@ -135,15 +136,18 @@ let activeVolume = 1;
 // Online P1/P2 state
 const net = {
   role: "solo", // "solo" | "host" | "guest"
-  mode: "turn", // "dual" | "turn" | "coop"
+  mode: "coop", // "dual" | "coop" | "turn"
   activeTurn: 1, // 1 or 2 (used in "turn" mode)
+  portsSwapped: false, // false: Host=P1, Guest=P2 | true: Host=P2, Guest=P1 (used in "dual" mode)
   roomCode: "",
   peer: null,
   conn: null,
   mediaCall: null,
   pingTimer: null,
   peerLoaded: false,
-  remoteHeld: new Set(),
+  localHeld: new Set(),  // button IDs held on Host
+  remoteHeld: new Set(), // button IDs held on Guest
+  portState: { 0: new Set(), 1: new Set() }, // actual active button IDs pushed to EmulatorJS ports 0 & 1
 };
 
 const isTouchDevice =
@@ -416,9 +420,12 @@ async function launchRom(name, buffer, meta = null) {
   currentCore = info.core;
   currentTitle = info.title;
   applyConsoleLayout(info.core);
-  // Default online mode based on console capability if not already connected
+  // Pick best simultaneous default mode for the loaded console
   if (net.role !== "host" || !net.conn?.open) {
-    setOnlineMode(DUAL_CAPABLE_CORES.has(info.core) ? "dual" : "turn");
+    setOnlineMode(DUAL_CAPABLE_CORES.has(info.core) ? "dual" : "coop");
+  } else {
+    updateCorePortHint();
+    sendHostMeta();
   }
 
   emulatorBooted = true;
@@ -541,6 +548,16 @@ function makeRoomCode() {
   return code;
 }
 
+function updateCorePortHint() {
+  const showHint = net.mode === "dual" && gameStarted && !DUAL_CAPABLE_CORES.has(currentCore);
+  if (showHint) {
+    els.corePortHint.textContent = `${currentCore.toUpperCase()} only has 1 hardware controller port (original multiplayer used a Link Cable). Switch to "Both P1" to play together on the same game, or load an NES / SNES / Genesis / N64 ROM for separate P1 & P2 controllers.`;
+    els.corePortHint.hidden = false;
+  } else {
+    els.corePortHint.hidden = true;
+  }
+}
+
 function updateOnlineUI() {
   const isHost = net.role === "host";
   const isGuest = net.role === "guest";
@@ -550,7 +567,15 @@ function updateOnlineUI() {
   els.btnOnline.classList.toggle("active", isHost || isGuest);
 
   if (connected) {
-    els.netBadge.textContent = isHost ? "P1 LIVE" : "P2 LIVE";
+    if (net.mode === "dual") {
+      const hostP = net.portsSwapped ? 2 : 1;
+      const guestP = net.portsSwapped ? 1 : 2;
+      els.netBadge.textContent = isHost ? `YOU: P${hostP}` : `YOU: P${guestP}`;
+    } else if (net.mode === "coop") {
+      els.netBadge.textContent = "BOTH → P1";
+    } else {
+      els.netBadge.textContent = `TURN: P${net.activeTurn}`;
+    }
     els.netBadge.classList.remove("waiting");
     els.netBadge.hidden = false;
   } else if (isHost || isGuest) {
@@ -561,12 +586,25 @@ function updateOnlineUI() {
     els.netBadge.hidden = true;
   }
 
-  const showTurn = isHost && net.mode === "turn" && connected;
-  els.turnBox.hidden = !showTurn;
-  els.btnQuickSwap.hidden = !showTurn;
-  els.activeTurnLabel.textContent = `P${net.activeTurn}`;
-  els.quickSwapLabel.textContent = `P${net.activeTurn}`;
-  els.btnQuickSwap.classList.toggle("active", showTurn);
+  const showSwapHost = isHost && connected && (net.mode === "dual" || net.mode === "turn");
+  const showSwapGuest = isGuest && connected && (net.mode === "dual" || net.mode === "turn");
+  els.turnBox.hidden = !showSwapHost;
+  els.btnQuickSwap.hidden = !(showSwapHost || showSwapGuest);
+  els.btnQuickSwap.classList.toggle("active", showSwapHost || showSwapGuest);
+
+  if (net.mode === "dual") {
+    const hostP = net.portsSwapped ? "P2" : "P1";
+    const guestP = net.portsSwapped ? "P1" : "P2";
+    els.roleStatusLabel.innerHTML = `Host: <strong>${hostP}</strong> • Guest: <strong>${guestP}</strong>`;
+    els.quickSwapLabel.textContent = isHost ? `${hostP}⇄${guestP}` : `${guestP}⇄${hostP}`;
+  } else if (net.mode === "turn") {
+    els.roleStatusLabel.innerHTML = `Active turn: <strong>P${net.activeTurn}</strong>`;
+    els.quickSwapLabel.textContent = `T:P${net.activeTurn}`;
+  } else {
+    els.roleStatusLabel.innerHTML = `Both active on <strong>P1</strong>`;
+  }
+
+  updateCorePortHint();
 }
 
 function setOnlineMode(mode) {
@@ -575,23 +613,53 @@ function setOnlineMode(mode) {
     c.classList.toggle("active", c.dataset.mode === mode);
   });
   els.modeDesc.textContent = MODE_INFO[mode] || "";
-  releaseAllRemoteInputs();
+  syncMergedPorts();
   updateOnlineUI();
   if (net.role === "host" && net.conn?.open) {
     sendHostMeta();
-    showToast(`Mode: ${mode === "dual" ? "P1 + P2" : mode === "turn" ? "Turn Swap" : "Co-op P1"}`);
+    const label = mode === "dual" ? "P1 + P2 (Dual)" : mode === "coop" ? "Both P1" : "Turn Swap";
+    showToast(`Mode: ${label}`);
+  }
+}
+
+function syncMergedPorts() {
+  const gm = window.EJS_emulator?.gameManager;
+  if (!gameStarted || !gm?.simulateInput) return;
+
+  const desired = { 0: new Set(), 1: new Set() };
+  const connected = net.role === "host" && !!net.conn?.open;
+
+  if (!connected) {
+    for (const b of net.localHeld) desired[0].add(b);
+  } else if (net.mode === "dual") {
+    const hostPort = net.portsSwapped ? 1 : 0;
+    const guestPort = net.portsSwapped ? 0 : 1;
+    for (const b of net.localHeld) desired[hostPort].add(b);
+    for (const b of net.remoteHeld) desired[guestPort].add(b);
+  } else if (net.mode === "coop") {
+    for (const b of net.localHeld) desired[0].add(b);
+    for (const b of net.remoteHeld) desired[0].add(b);
+  } else if (net.mode === "turn") {
+    const src = net.activeTurn === 2 ? net.remoteHeld : net.localHeld;
+    for (const b of src) desired[0].add(b);
+  }
+
+  for (const port of [0, 1]) {
+    const prev = net.portState[port];
+    const next = desired[port];
+    for (const b of prev) {
+      if (!next.has(b)) gm.simulateInput(port, b, 0);
+    }
+    for (const b of next) {
+      if (!prev.has(b)) gm.simulateInput(port, b, 1);
+    }
+    net.portState[port] = next;
   }
 }
 
 function releaseAllRemoteInputs() {
-  const gm = window.EJS_emulator?.gameManager;
-  if (gm?.simulateInput) {
-    for (const key of net.remoteHeld) {
-      const [player, btnId] = key.split(":").map(Number);
-      gm.simulateInput(player, btnId, 0);
-    }
-  }
   net.remoteHeld.clear();
+  syncMergedPorts();
 }
 
 function sendHostMeta() {
@@ -603,6 +671,7 @@ function sendHostMeta() {
     gameStarted,
     mode: net.mode,
     activeTurn: net.activeTurn,
+    portsSwapped: net.portsSwapped,
   });
 }
 
@@ -673,27 +742,12 @@ function destroyOnlineSession() {
 }
 
 function applyRemoteInput(btnId, val) {
-  const gm = window.EJS_emulator?.gameManager;
-  if (!gameStarted || !gm?.simulateInput) return;
-
-  let player = null;
-  if (net.mode === "dual") {
-    player = 1; // Real Player 2
-  } else if (net.mode === "coop") {
-    player = 0; // Shared Player 1
-  } else if (net.mode === "turn") {
-    if (net.activeTurn !== 2) return;
-    player = 0;
-  }
-
-  if (player === null) return;
-  const key = `${player}:${btnId}`;
   if (val === 1) {
-    net.remoteHeld.add(key);
+    net.remoteHeld.add(btnId);
   } else {
-    net.remoteHeld.delete(key);
+    net.remoteHeld.delete(btnId);
   }
-  gm.simulateInput(player, btnId, val);
+  syncMergedPorts();
 }
 
 async function createHostRoom() {
@@ -752,6 +806,8 @@ async function createHostRoom() {
         if (!msg || typeof msg !== "object") return;
         if (msg.t === "in") {
           applyRemoteInput(msg.b, msg.v ? 1 : 0);
+        } else if (msg.t === "reqSwap") {
+          swapTurn();
         } else if (msg.t === "ping") {
           conn.send({ t: "pong", ts: msg.ts });
         } else if (msg.t === "pong") {
@@ -846,18 +902,28 @@ async function joinHostRoom(rawCode) {
         if (msg.t === "meta") {
           currentCore = msg.core || "gba";
           applyConsoleLayout(currentCore);
-          els.romBadge.textContent = `${msg.title} (P2)`;
-          els.romBadge.hidden = false;
-          net.mode = msg.mode || "turn";
+          net.mode = msg.mode || "coop";
           net.activeTurn = msg.activeTurn || 1;
-          const modeLabel = net.mode === "dual" ? "P1 + P2 Dual" : net.mode === "turn" ? `Turn: P${net.activeTurn}` : "Co-op P1";
+          net.portsSwapped = !!msg.portsSwapped;
+          const guestP = net.portsSwapped ? 1 : 2;
+          els.romBadge.textContent = `${msg.title} (${net.mode === "dual" ? "P" + guestP : net.mode === "coop" ? "P1" : "T:P" + net.activeTurn})`;
+          els.romBadge.hidden = false;
+          const modeLabel =
+            net.mode === "dual"
+              ? `Dual P1+P2 — You are P${guestP}`
+              : net.mode === "turn"
+                ? `Turn: P${net.activeTurn}`
+                : "Both active on P1";
           els.joinMetaText.textContent = `${msg.title} • ${currentCore.toUpperCase()} • ${modeLabel}`;
+          updateOnlineUI();
           if (!msg.gameStarted) {
             els.guestWaitOverlay.hidden = false;
             els.guestWaitText.textContent = "Waiting for P1 to load a ROM…";
           }
           if (net.mode === "turn") {
             showToast(net.activeTurn === 2 ? "Your turn (P2)!" : "P1's turn", 1600);
+          } else if (net.mode === "dual") {
+            showToast(`You control P${guestP}`, 1600);
           }
         } else if (msg.t === "ping") {
           conn.send({ t: "pong", ts: msg.ts });
@@ -910,18 +976,28 @@ async function joinHostRoom(rawCode) {
 }
 
 function swapTurn() {
-  if (net.role !== "host" || net.mode !== "turn") return;
-  releaseAllRemoteInputs();
-  const gm = window.EJS_emulator?.gameManager;
-  if (gm?.simulateInput) {
-    for (const [btnId, count] of buttonRefCounts.entries()) {
-      if (count > 0) gm.simulateInput(0, btnId, 0);
-    }
+  if (net.role === "guest") {
+    if (net.conn?.open) net.conn.send({ t: "reqSwap" });
+    return;
   }
-  net.activeTurn = net.activeTurn === 1 ? 2 : 1;
-  updateOnlineUI();
-  sendHostMeta();
-  showToast(`Turn switched → P${net.activeTurn}`);
+  if (net.role !== "host") return;
+  if (net.mode === "dual") {
+    net.portsSwapped = !net.portsSwapped;
+    syncMergedPorts();
+    updateOnlineUI();
+    sendHostMeta();
+    const hostP = net.portsSwapped ? 2 : 1;
+    const guestP = net.portsSwapped ? 1 : 2;
+    showToast(`Swapped: Host=P${hostP}, Guest=P${guestP}`);
+    return;
+  }
+  if (net.mode === "turn") {
+    net.activeTurn = net.activeTurn === 1 ? 2 : 1;
+    syncMergedPorts();
+    updateOnlineUI();
+    sendHostMeta();
+    showToast(`Turn switched → P${net.activeTurn}`);
+  }
 }
 
 // ---------- Touch / Pointer Controller Mapping ----------
@@ -937,12 +1013,10 @@ function setInput(btnId, down) {
     const val = next > 0 ? 1 : 0;
     if (net.role === "guest") {
       if (net.conn?.open) net.conn.send({ t: "in", b: btnId, v: val });
-    } else if (gameStarted && window.EJS_emulator?.gameManager?.simulateInput) {
-      // If Host is in Turn Swap mode and it's P2's turn, ignore local P1 inputs
-      if (net.role === "host" && net.conn?.open && net.mode === "turn" && net.activeTurn === 2) {
-        return;
-      }
-      window.EJS_emulator.gameManager.simulateInput(0, btnId, val);
+    } else {
+      if (val === 1) net.localHeld.add(btnId);
+      else net.localHeld.delete(btnId);
+      syncMergedPorts();
     }
     if (val === 1) haptic(7);
   }
@@ -1299,7 +1373,7 @@ window.addEventListener("orientationchange", () => {
 
 // Boot initialization
 (async function init() {
-  setOnlineMode("turn");
+  setOnlineMode("coop");
   updateRotateHint();
 
   const saved = await idbGet(KEY_SAVED);
