@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1017" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="screen-orientation" content="landscape" />
+  <title>PocketAdvance — Landscape GBA Player</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="pad-visible">
+  <!-- Rotate hint shown on portrait mobile viewports unless dismissed -->
+  <div id="rotateHint" class="rotate-hint" role="dialog" aria-label="Landscape orientation recommended" hidden>
+    <div class="rotate-card">
+      <div class="rotate-icon" aria-hidden="true">
+        <svg viewBox="0 0 64 40" width="64" height="40" fill="none">
+          <rect x="4" y="4" width="56" height="32" rx="6" stroke="currentColor" stroke-width="2.5" />
+          <rect x="18" y="9" width="28" height="22" rx="2" stroke="currentColor" stroke-width="2" opacity="0.65" />
+          <circle cx="11" cy="20" r="2.5" fill="currentColor" />
+          <circle cx="53" cy="18" r="2" fill="currentColor" />
+          <circle cx="49" cy="23" r="2" fill="currentColor" />
+        </svg>
+      </div>
+      <h2>Rotate to Landscape</h2>
+      <p>This player is designed for horizontal play with side thumb controls.</p>
+      <div class="rotate-actions">
+        <button id="btnRotateFullscreen" class="btn btn-primary" type="button">Fullscreen Landscape</button>
+        <button id="btnForceLandscape" class="btn btn-secondary" type="button">Force Landscape View</button>
+        <button id="btnDismissRotate" class="btn btn-ghost" type="button">Continue in Portrait</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main handheld landscape shell -->
+  <div id="appShell" class="shell">
+    <!-- Slim top utility bar -->
+    <header id="topBar" class="top-bar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon" width="20" height="20" />
+        <span class="brand-name">PocketAdvance</span>
+        <span id="romBadge" class="rom-badge" hidden></span>
+      </div>
+
+      <nav class="toolbar" aria-label="Player controls">
+        <button id="btnOpenRom" class="tb-btn" type="button" title="Load ROM file">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="tb-label">ROM</span>
+        </button>
+
+        <button id="btnSaveState" class="tb-btn" type="button" title="Quick save state (slot 1)" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span class="tb-label">Save</span>
+        </button>
+
+        <button id="btnLoadState" class="tb-btn" type="button" title="Quick load state (slot 1)" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          <span class="tb-label">Load</span>
+        </button>
+
+        <button id="btnFastForward" class="tb-btn" type="button" title="Toggle fast forward (2×)" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+          <span class="tb-label">2×</span>
+        </button>
+
+        <button id="btnMute" class="tb-btn" type="button" title="Toggle sound" aria-pressed="false" disabled>
+          <svg class="icon-vol-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg class="icon-vol-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button id="btnReset" class="tb-btn" type="button" title="Restart game" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
+
+        <button id="btnEjsMenu" class="tb-btn" type="button" title="Toggle emulator menu (saves, shaders, controls)" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+
+        <button id="btnTogglePad" class="tb-btn active" type="button" title="Toggle on-screen touch controls" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>
+        </button>
+
+        <button id="btnRotateToggle" class="tb-btn" type="button" title="Toggle forced landscape rotation" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M12 3a9 9 0 0 1 7 3.3"/><polyline points="19 3 19 6.5 15.5 6.5"/></svg>
+        </button>
+
+        <button id="btnFullscreen" class="tb-btn" type="button" title="Fullscreen landscape">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Handheld play area: left grip | screen | right grip -->
+    <main class="handheld-stage">
+      <!-- Left grip controls -->
+      <aside class="grip grip-left" aria-label="Left handheld controls">
+        <button class="shoulder-btn" type="button" data-btn="10" aria-label="L shoulder button">L</button>
+
+        <div id="dpad" class="dpad" role="group" aria-label="Directional pad">
+          <div class="dpad-cross" aria-hidden="true">
+            <span class="dpad-arm dpad-up" data-dir="4"></span>
+            <span class="dpad-arm dpad-down" data-dir="5"></span>
+            <span class="dpad-arm dpad-left" data-dir="6"></span>
+            <span class="dpad-arm dpad-right" data-dir="7"></span>
+            <span class="dpad-center"></span>
+          </div>
+        </div>
+
+        <button class="pill-btn" type="button" data-btn="2" aria-label="Select button">SELECT</button>
+      </aside>
+
+      <!-- Center screen bezel -->
+      <section class="screen-bezel" aria-label="Game display">
+        <div id="screenFrame" class="screen-frame">
+          <div id="game" class="game-mount"></div>
+
+          <!-- Launcher overlay when no ROM is active -->
+          <div id="launcher" class="launcher">
+            <div class="launcher-inner" id="dropZone">
+              <div class="launcher-badge">mGBA Core • Local Only</div>
+              <h1>Load Your GBA Game</h1>
+              <p class="launcher-sub">
+                Runs 100% in your browser — your ROM file is never uploaded anywhere.
+                Supports <code>.gba</code>, <code>.gb</code>, <code>.gbc</code>, and <code>.zip</code>.
+              </p>
+
+              <div class="launcher-actions">
+                <button id="btnChooseFile" class="btn btn-primary" type="button">Choose ROM File</button>
+                <button id="btnResumeSaved" class="btn btn-secondary" type="button" hidden>Resume Last Game</button>
+              </div>
+
+              <div id="romMeta" class="rom-meta" hidden>
+                <div class="rom-meta-info">
+                  <strong id="metaTitle"></strong>
+                  <span id="metaDetails"></span>
+                </div>
+                <button id="btnForgetRom" class="btn btn-text" type="button">Forget</button>
+              </div>
+
+              <label class="remember-toggle">
+                <input id="chkRemember" type="checkbox" checked />
+                <span>Remember ROM on this device (IndexedDB)</span>
+              </label>
+
+              <div class="keys-hint">
+                Keyboard: <kbd>Arrows</kbd> Move · <kbd>Z</kbd> B · <kbd>X</kbd> A · <kbd>Q</kbd>/<kbd>E</kbd> L/R · <kbd>Shift</kbd> Select · <kbd>Enter</kbd> Start
+              </div>
+            </div>
+          </div>
+
+          <!-- Loading indicator while WASM core initializes -->
+          <div id="bootOverlay" class="boot-overlay" hidden>
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="bootStatus">Starting mGBA core…</p>
+          </div>
+
+          <!-- Error banner -->
+          <div id="errorBanner" class="error-banner" role="alert" hidden>
+            <p id="errorText"></p>
+            <button id="btnErrorClose" class="btn btn-secondary" type="button">Back to Launcher</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right grip controls -->
+      <aside class="grip grip-right" aria-label="Right handheld controls">
+        <button class="shoulder-btn" type="button" data-btn="11" aria-label="R shoulder button">R</button>
+
+        <div class="ab-cluster" role="group" aria-label="Action buttons">
+          <button class="action-btn btn-b" type="button" data-btn="0" aria-label="B button">B</button>
+          <button class="action-btn btn-a" type="button" data-btn="8" aria-label="A button">A</button>
+        </div>
+
+        <button class="pill-btn" type="button" data-btn="3" aria-label="Start button">START</button>
+      </aside>
+    </main>
+
+    <!-- Hidden file input -->
+    <input id="romInput" type="file" accept=".gba,.gb,.gbc,.zip,application/octet-stream,application/zip" hidden />
+
+    <!-- Toast feedback -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
