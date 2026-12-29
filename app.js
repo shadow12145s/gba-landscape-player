@@ -145,6 +145,7 @@ const net = {
   mediaCall: null,
   pingTimer: null,
   peerLoaded: false,
+  mediaStream: null,     // captured canvas video stream for cleanup
   localHeld: new Set(),  // button IDs held on Host
   remoteHeld: new Set(), // button IDs held on Guest
   portState: { 0: new Set(), 1: new Set() }, // actual active button IDs pushed to EmulatorJS ports 0 & 1
@@ -688,9 +689,17 @@ function startHostMediaStream(remotePeerId) {
   } catch {
     // ignore
   }
+  stopCapturedVideoTracks();
 
   const videoStream = canvas.captureStream(30);
+  net.mediaStream = videoStream;
   const tracks = [...videoStream.getVideoTracks()];
+  for (const vt of tracks) {
+    if ("contentHint" in vt) vt.contentHint = "motion";
+  }
+  if (audioTap.ctx?.state === "suspended") {
+    audioTap.ctx.resume().catch(() => {});
+  }
   if (audioTap.dest?.stream) {
     for (const t of audioTap.dest.stream.getAudioTracks()) {
       tracks.push(t);
@@ -704,10 +713,20 @@ function startHostMediaStream(remotePeerId) {
   });
 }
 
+function stopCapturedVideoTracks() {
+  if (net.mediaStream) {
+    for (const t of net.mediaStream.getTracks()) {
+      try { t.stop(); } catch { /* ignore */ }
+    }
+    net.mediaStream = null;
+  }
+}
+
 function destroyOnlineSession() {
   clearInterval(net.pingTimer);
   net.pingTimer = null;
   releaseAllRemoteInputs();
+  stopCapturedVideoTracks();
 
   try { net.mediaCall?.close(); } catch { /* ignore */ }
   try { net.conn?.close(); } catch { /* ignore */ }
@@ -718,6 +737,8 @@ function destroyOnlineSession() {
   net.peer = null;
   net.roomCode = "";
   net.role = "solo";
+  net.portsSwapped = false;
+  net.activeTurn = 1;
 
   els.hostIdleBox.hidden = false;
   els.hostActiveBox.hidden = true;
@@ -797,6 +818,7 @@ async function createHostRoom() {
           startHostMediaStream(conn.peer);
         }
         showToast("Player 2 joined!");
+        clearInterval(net.pingTimer);
         net.pingTimer = setInterval(() => {
           if (net.conn?.open) net.conn.send({ t: "ping", ts: Date.now() });
         }, 2500);
@@ -806,6 +828,8 @@ async function createHostRoom() {
         if (!msg || typeof msg !== "object") return;
         if (msg.t === "in") {
           applyRemoteInput(msg.b, msg.v ? 1 : 0);
+        } else if (msg.t === "clear") {
+          releaseAllRemoteInputs();
         } else if (msg.t === "reqSwap") {
           swapTurn();
         } else if (msg.t === "ping") {
@@ -818,8 +842,11 @@ async function createHostRoom() {
       });
 
       conn.on("close", () => {
+        if (net.conn !== conn) return;
         clearInterval(net.pingTimer);
+        net.pingTimer = null;
         releaseAllRemoteInputs();
+        stopCapturedVideoTracks();
         net.conn = null;
         try { net.mediaCall?.close(); } catch { /* ignore */ }
         els.hostDot.className = "dot";
@@ -892,6 +919,7 @@ async function joinHostRoom(rawCode) {
         }
         updateOnlineUI();
         showToast(`Joined Room ${code} as P2`);
+        clearInterval(net.pingTimer);
         net.pingTimer = setInterval(() => {
           if (net.conn?.open) net.conn.send({ t: "ping", ts: Date.now() });
         }, 2500);
@@ -935,6 +963,7 @@ async function joinHostRoom(rawCode) {
       });
 
       conn.on("close", () => {
+        if (net.conn !== conn) return;
         showToast("Disconnected from P1");
         destroyOnlineSession();
       });
@@ -951,7 +980,6 @@ async function joinHostRoom(rawCode) {
         const p = els.remoteVideo.play();
         if (p && typeof p.catch === "function") {
           p.catch(() => {
-            // Start video muted immediately so gameplay stays live, and prompt for audio
             els.remoteVideo.muted = true;
             els.remoteVideo.play().catch(() => {});
             els.btnTapAudio.hidden = false;
@@ -960,12 +988,29 @@ async function joinHostRoom(rawCode) {
         els.onlineModal.hidden = true;
         showToast("Live screen connected!");
       });
+      call.on("close", () => {
+        if (net.mediaCall !== call) return;
+        els.remoteVideo.srcObject = null;
+        els.remoteVideo.hidden = true;
+        els.btnTapAudio.hidden = true;
+        if (net.role === "guest" && net.conn?.open) {
+          els.guestWaitOverlay.hidden = false;
+          els.guestWaitText.textContent = "Stream paused — waiting for P1…";
+        }
+      });
     });
 
     peer.on("error", (err) => {
+      clearInterval(net.pingTimer);
+      net.pingTimer = null;
+      els.joinIdleBox.hidden = false;
+      els.joinActiveBox.hidden = true;
       els.joinDot.className = "dot err";
       els.joinStatusText.textContent = `Could not connect: ${err.type || err.message}`;
-      els.joinError.textContent = `Connection failed (${err.type || "error"}). Verify the room code and network.`;
+      els.joinError.textContent =
+        err.type === "peer-unavailable"
+          ? `Room "${code}" not found. Check the code or ask P1 to reopen the room.`
+          : `Connection failed (${err.type || "error"}). Verify the room code and Wi-Fi/network.`;
       els.joinError.hidden = false;
     });
   } catch (e) {
@@ -1128,41 +1173,56 @@ document.querySelectorAll("[data-btn]").forEach(bindButton);
   dpad.addEventListener("contextmenu", (e) => e.preventDefault());
 })();
 
-// Keyboard forwarding for P2 guests on desktop/laptop
+// Keyboard forwarding for P2 guests on desktop/laptop (normalized keys prevent stuck buttons)
 const KEY_MAP = {
-  ArrowUp: 4,
-  ArrowDown: 5,
-  ArrowLeft: 6,
-  ArrowRight: 7,
+  arrowup: 4,
+  arrowdown: 5,
+  arrowleft: 6,
+  arrowright: 7,
   z: 0,
-  Z: 0,
   x: 8,
-  X: 8,
   a: 1,
-  A: 1,
   s: 9,
-  S: 9,
   q: 10,
-  Q: 10,
   e: 11,
-  E: 11,
-  Shift: 2,
-  Enter: 3,
+  shift: 2,
+  enter: 3,
 };
 const guestKeysDown = new Set();
+
+function releaseAllLocalInputs() {
+  buttonRefCounts.clear();
+  guestKeysDown.clear();
+  document.querySelectorAll(".pressed").forEach((el) => el.classList.remove("pressed"));
+  document.querySelectorAll(".dpad-arm.active").forEach((el) => el.classList.remove("active"));
+  if (net.role === "guest") {
+    if (net.conn?.open) net.conn.send({ t: "clear" });
+  } else {
+    net.localHeld.clear();
+    syncMergedPorts();
+  }
+}
+
+window.addEventListener("blur", releaseAllLocalInputs);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseAllLocalInputs();
+});
+
 window.addEventListener("keydown", (e) => {
   if (net.role !== "guest" || !net.conn?.open) return;
-  if (e.target.tagName === "INPUT") return;
-  const btn = KEY_MAP[e.key];
-  if (btn === undefined || guestKeysDown.has(e.key)) return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  const btn = KEY_MAP[k];
+  if (btn === undefined || guestKeysDown.has(k)) return;
   e.preventDefault();
-  guestKeysDown.add(e.key);
+  guestKeysDown.add(k);
   net.conn.send({ t: "in", b: btn, v: 1 });
 });
 window.addEventListener("keyup", (e) => {
-  if (!guestKeysDown.has(e.key)) return;
-  guestKeysDown.delete(e.key);
-  const btn = KEY_MAP[e.key];
+  const k = e.key.toLowerCase();
+  if (!guestKeysDown.has(k)) return;
+  guestKeysDown.delete(k);
+  const btn = KEY_MAP[k];
   if (btn !== undefined && net.conn?.open) {
     net.conn.send({ t: "in", b: btn, v: 0 });
   }
@@ -1360,9 +1420,14 @@ els.dropZone.addEventListener("drop", (e) => {
   handleSelectedFile(e.dataTransfer?.files?.[0]);
 });
 
+let resizeRaf = 0;
 window.addEventListener("resize", () => {
-  updateRotateHint();
-  window.EJS_emulator?.handleResize?.();
+  if (resizeRaf) cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0;
+    updateRotateHint();
+    window.EJS_emulator?.handleResize?.();
+  });
 });
 window.addEventListener("orientationchange", () => {
   setTimeout(() => {

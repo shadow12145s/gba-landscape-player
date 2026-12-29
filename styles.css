@@ -83,10 +83,8 @@ kbd {
   justify-content: space-between;
   gap: 8px;
   padding: 0 10px;
-  background: rgba(9, 12, 18, 0.78);
+  background: rgba(9, 12, 18, 0.94);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   z-index: 20;
 }
 
@@ -811,9 +809,7 @@ body.aspect-4-3 .screen-frame {
   align-items: center;
   justify-content: center;
   padding: 14px;
-  background: rgba(5, 8, 14, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(5, 8, 14, 0.9);
 }
 
 .modal-card {
@@ -1068,9 +1064,7 @@ body.aspect-4-3 .screen-frame {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(7, 10, 16, 0.94);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(7, 10, 16, 0.96);
 }
 
 .rotate-card {
