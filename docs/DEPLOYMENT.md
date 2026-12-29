@@ -28,6 +28,12 @@ The frontend (`index.html`, `styles.css`, `app.js`, `settings.js`, `audio.js`, `
 Node host (Render, Railway, Fly.io, VPS) behind HTTPS, then set **Settings → Network → API base** (or pre-seed
 `localStorage` key `pocketadvance.settings.v2.network.apiBase`) to the backend URL.
 
+**Current live deployment:** GitHub Pages serves `main` at
+https://shadow12145s.github.io/gba-landscape-player/ (Pages build `built`, v2.4). Because Pages is static-only,
+the Node lobby server is not running there and the app automatically runs in **Direct P2P mode** (PeerJS cloud
+signaling + STUN). Verified end-to-end on the live HTTPS URL on 2026-12-29: host created room, guest joined with
+code, guest readied, host loaded a ROM, match started, guest received live 680×450 video/audio stream.
+
 HTTPS is required for service workers and preferred for WebRTC/media capture. TURN relay (e.g. coturn) is
 recommended for symmetric NATs; PeerJS currently uses public STUN defaults.
 
@@ -35,7 +41,9 @@ recommended for symmetric NATs; PeerJS currently uses public STUN defaults.
 
 No Java/Gradle/Android SDK/adb exists in this workspace, so the APK was not rebuilt locally. The existing
 workflow `.github/workflows/build-apk.yml` builds and scans the WebView wrapper on `workflow_dispatch` or push
-to `main` touching `android/**` or the workflow, then attaches a debug APK to release `v1.0.0`.
+to `main` touching `android/**` or the workflow, then attaches a debug APK to release `v1.0.0`. The wrapper's
+`MainActivity` loads `https://shadow12145s.github.io/gba-landscape-player/`, so the existing release APK
+v1.0.0 automatically runs the v2 web app from GitHub Pages — no APK rebuild is required for web/UI updates.
 
 ```bash
 git remote -v                  # https://github.com/shadow12145s/gba-landscape-player.git

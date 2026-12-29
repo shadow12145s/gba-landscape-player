@@ -34,7 +34,7 @@ Runs an ephemeral server on a temp `dataDir` and verifies:
 - All HTML-referenced local assets exist.
 - Server includes static directory blocking logic.
 
-Last local result: **18/18 passing**.
+Last local result: **19/19 passing** (the Colab run below was 18/18 before the Colab-assets static test was added).
 
 ## Manual browser verification performed (in-app Android WebView)
 
@@ -53,6 +53,7 @@ Verified:
 - Profile loads stats/history, rename `Verse` saves toast `Profile saved`, swatch selection works.
 - Friends add `Rival99` renders saved rival; Public Rooms lists live public rooms (3 including API-created one); History lists local records.
 - Service worker registered and controlling.
+- **Live GitHub Pages end-to-end (2026-12-29, v2.4):** two tabs on `https://shadow12145s.github.io/gba-landscape-player/` with SW controlling; hub shows `Direct P2P mode`; host created room `27M3`, guest joined via PeerJS cloud, guest ready enabled host Start; host loaded `Bros. (USA, Europe).gba` from lobby; match started, guest received 680×450 video+audio (`readyState=4`, live tracks) with varied game-frame pixel samples; pause/menu overlay and `BOTH → P1` badge present.
 - Zero console errors/warnings during sweep.
 
 Not verified here:

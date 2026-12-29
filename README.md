@@ -9,9 +9,11 @@ A landscape-first, installable retro web player powered by [EmulatorJS](https://
 ```bash
 npm ci
 npm start            # http://127.0.0.1:8787  (PORT/HOST/DATA_DIR/CORS_ORIGIN configurable)
-npm test             # 18 automated tests: backend API/WS + static/UI structure
+npm test             # 19 automated tests: backend API/WS + static/UI/Colab-hygiene structure
 npm run archive      # builds clean dist/pocketadvance-src-*.tar.gz
 ```
+
+**Live web app (GitHub Pages):** https://shadow12145s.github.io/gba-landscape-player/ — static hosting, so it runs in **Direct P2P mode** (no lobby server needed): Host → Create Room → share code/link, Guest → Join Room → Ready, Host loads ROM → Start Match. The Android APK wrapper points at this same URL, so it picks up v2 automatically.
 
 Frontend-only hosting works too: the app auto-detects same-origin `/api`, or set **Settings → Network → API base**. If no backend is reachable it falls back to direct PeerJS P2P.
 
