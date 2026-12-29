@@ -1,0 +1,21 @@
+{
+  "name": "pocketadvance",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PocketAdvance \u2014 premium landscape retro player with cloud-capable multiplayer lobby backend",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test tests/*.test.mjs",
+    "test:server": "node --test tests/server.test.mjs",
+    "test:static": "node --test tests/static.test.mjs",
+    "archive": "bash scripts/build_archive.sh"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=20"
+  }
+}

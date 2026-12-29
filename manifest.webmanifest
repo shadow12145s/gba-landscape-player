@@ -1,12 +1,15 @@
 {
-  "name": "PocketAdvance — Landscape GBA Player",
+  "name": "PocketAdvance — Landscape Retro Player",
   "short_name": "PocketAdvance",
-  "description": "Local-only landscape Game Boy Advance web player powered by EmulatorJS (mGBA).",
+  "description": "Premium landscape retro player: local GBA/GB/NES/SNES/Genesis/N64 ROMs via EmulatorJS (mGBA), shader graphics modes, offline shell, and online rooms with lobby multiplayer.",
   "start_url": "./",
+  "scope": "./",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
-  "background_color": "#090c12",
-  "theme_color": "#0d1017",
+  "background_color": "#0d0a08",
+  "theme_color": "#17130f",
+  "categories": ["games", "entertainment"],
   "icons": [
     {
       "src": "./icon.svg",

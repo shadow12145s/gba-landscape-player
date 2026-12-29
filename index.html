@@ -3,17 +3,445 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0d1017" />
+  <meta name="theme-color" content="#17130f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="screen-orientation" content="landscape" />
-  <title>PocketAdvance — Landscape Retro Player (Online P1/P2)</title>
+  <title>PocketAdvance — Landscape Retro Player</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2.4" />
 </head>
 <body class="pad-visible">
+  <!-- ============ PREMIUM MENU / LOBBY LAYER ============ -->
+  <div id="uiLayer" class="ui-layer">
+    <!-- Splash -->
+    <section id="screenSplash" class="ui-screen splash-screen">
+      <div class="splash-inner">
+        <img src="./icon.svg" alt="" class="splash-logo" width="96" height="96" />
+        <h1 class="splash-title">PocketAdvance</h1>
+        <p class="splash-tag">Retro handheld, rebuilt for now.</p>
+        <div class="splash-bar"><span></span></div>
+        <p class="splash-hint">Tap anywhere to continue</p>
+      </div>
+    </section>
+
+    <!-- Main menu -->
+    <section id="screenMain" class="ui-screen main-screen" hidden>
+      <div class="main-top">
+        <div class="main-brand">
+          <img src="./icon.svg" alt="" width="34" height="34" />
+          <div><strong>PocketAdvance</strong><span>Landscape Retro Player</span></div>
+        </div>
+        <button id="btnMainMusic" class="ghost-pill" type="button">Music: On</button>
+      </div>
+
+      <div class="main-hero">
+        <p class="eyebrow">Your pocket arcade</p>
+        <h1>Pick up where the pixels left off.</h1>
+        <p class="main-copy">GBA, NES, SNES, Genesis, GB and N64 — local ROMs, online lobby multiplayer, and crisp shader modes.</p>
+      </div>
+
+      <nav class="main-grid" aria-label="Main menu">
+        <button id="btnMenuSingle" class="nav-tile nav-tile-featured" type="button">
+          <span class="tile-num">01</span>
+          <span class="tile-title">Single Player</span>
+          <span class="tile-sub">Load a ROM and jump straight in</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnMenuMultiplayer" class="nav-tile" type="button">
+          <span class="tile-num">02</span>
+          <span class="tile-title">Multiplayer</span>
+          <span class="tile-sub">Rooms, lobbies &amp; online P1/P2</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnMenuSettings" class="nav-tile" type="button">
+          <span class="tile-num">03</span>
+          <span class="tile-title">Settings</span>
+          <span class="tile-sub">Graphics, audio &amp; controls</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnMenuProfile" class="nav-tile" type="button">
+          <span class="tile-num">04</span>
+          <span class="tile-title">Profile</span>
+          <span class="tile-sub">Name, stats &amp; match history</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+      </nav>
+
+      <footer class="main-footer">
+        <span id="mainRomInfo" class="main-rom-info">No game loaded</span>
+        <button id="btnMainResume" class="ghost-pill" type="button" hidden>Resume last game</button>
+      </footer>
+    </section>
+
+    <!-- Multiplayer hub -->
+    <section id="screenMultiplayer" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="main" type="button">← Menu</button>
+        <div>
+          <p class="eyebrow">Play together</p>
+          <h2>Multiplayer</h2>
+        </div>
+        <span id="hubBackendStatus" class="status-pill">Checking backend…</span>
+      </header>
+      <div class="panel-grid">
+        <button id="btnHubCreate" class="nav-tile nav-tile-featured" type="button">
+          <span class="tile-num">A</span>
+          <span class="tile-title">Create Room</span>
+          <span class="tile-sub">Host a public or private lobby</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnHubJoin" class="nav-tile" type="button">
+          <span class="tile-num">B</span>
+          <span class="tile-title">Join Room</span>
+          <span class="tile-sub">Enter a 4-character room code</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnHubPublic" class="nav-tile" type="button">
+          <span class="tile-num">C</span>
+          <span class="tile-title">Public Rooms</span>
+          <span class="tile-sub">Browse open lobbies</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnHubFriends" class="nav-tile" type="button">
+          <span class="tile-num">D</span>
+          <span class="tile-title">Friends</span>
+          <span class="tile-sub">Saved rivals &amp; quick invites</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnHubProfile" class="nav-tile" type="button">
+          <span class="tile-num">E</span>
+          <span class="tile-title">Player Profile</span>
+          <span class="tile-sub">Your name, color &amp; stats</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+        <button id="btnHubHistory" class="nav-tile" type="button">
+          <span class="tile-num">F</span>
+          <span class="tile-title">Match History</span>
+          <span class="tile-sub">Recent rooms and results</span>
+          <span class="tile-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+      <div class="hub-foot">
+        <button id="btnOpenDirectP2P" class="ghost-pill" type="button">Direct P2P code (no backend)</button>
+        <p class="tiny-note">Lobbies use the PocketAdvance Node server for public listing, passwords, ready checks and history. Direct P2P still works without it.</p>
+      </div>
+    </section>
+
+    <!-- Create room -->
+    <section id="screenCreateRoom" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="multiplayer" type="button">← Multiplayer</button>
+        <div>
+          <p class="eyebrow">Host a lobby</p>
+          <h2>Create Room</h2>
+        </div>
+        <span class="status-pill" id="createBackendStatus">Backend</span>
+      </header>
+      <div class="form-card">
+        <div class="form-grid">
+          <label class="field-group">Display name
+            <input id="createName" class="text-input" type="text" maxlength="20" placeholder="Player" autocomplete="off" />
+          </label>
+          <label class="field-group">Multiplayer mode
+            <select id="createMode" class="text-input">
+              <option value="coop">Both P1 (co-op — works on GBA/GB/GBC)</option>
+              <option value="dual">P1 + P2 (NES, SNES, Genesis, N64)</option>
+              <option value="turn">Turn Swap (pass the controller)</option>
+            </select>
+          </label>
+          <div class="field-group">Room visibility
+            <div class="chip-row" id="createVisibility">
+              <button class="chip active" type="button" data-vis="public">Public</button>
+              <button class="chip" type="button" data-vis="private">Private</button>
+            </div>
+            <p class="field-hint" id="createVisHint">Public rooms appear in the public room browser.</p>
+          </div>
+          <label class="field-group" id="createPasswordWrap">Room password
+            <input id="createPassword" class="text-input" type="password" maxlength="32" placeholder="Optional for public, recommended for private" autocomplete="off" />
+          </label>
+        </div>
+        <p id="createError" class="error-inline" hidden></p>
+        <div class="form-actions">
+          <button id="btnCreateRoomNow" class="btn btn-primary" type="button">Create Room</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Join room -->
+    <section id="screenJoinRoom" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="multiplayer" type="button">← Multiplayer</button>
+        <div>
+          <p class="eyebrow">Join a host</p>
+          <h2>Join Room</h2>
+        </div>
+        <span class="status-pill" id="joinBackendStatus">Backend</span>
+      </header>
+      <div class="form-card">
+        <div class="form-grid">
+          <label class="field-group">Display name
+            <input id="joinName" class="text-input" type="text" maxlength="20" placeholder="Player" autocomplete="off" />
+          </label>
+          <label class="field-group">Room code
+            <input id="joinRoomCode" class="text-input code-text" type="text" maxlength="4" placeholder="7K2M" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          </label>
+          <label class="field-group">Password (private rooms)
+            <input id="joinRoomPassword" class="text-input" type="password" maxlength="32" placeholder="Leave blank if none" autocomplete="off" />
+          </label>
+        </div>
+        <p id="joinRoomError" class="error-inline" hidden></p>
+        <div class="form-actions">
+          <button id="btnJoinRoomNow" class="btn btn-primary" type="button">Join Room</button>
+          <button id="btnJoinBrowsePublic" class="btn btn-secondary" type="button">Browse Public Rooms</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Public rooms -->
+    <section id="screenPublicRooms" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="multiplayer" type="button">← Multiplayer</button>
+        <div>
+          <p class="eyebrow">Open lobbies</p>
+          <h2>Public Rooms</h2>
+        </div>
+        <button id="btnRefreshPublic" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+      </header>
+      <div id="publicRoomsList" class="room-list"></div>
+      <p id="publicRoomsEmpty" class="empty-note" hidden>No public rooms right now. Create one from the Multiplayer menu.</p>
+    </section>
+
+    <!-- Lobby -->
+    <section id="screenLobby" class="ui-screen lobby-screen" hidden>
+      <header class="screen-head">
+        <button id="btnLobbyBack" class="back-btn" type="button">← Leave</button>
+        <div>
+          <p class="eyebrow" id="lobbyRole">Hosting lobby</p>
+          <h2>Room <span id="lobbyRoomCode" class="room-code-inline">----</span></h2>
+        </div>
+        <span id="lobbyNetStatus" class="status-pill">Waiting for player…</span>
+      </header>
+      <div class="lobby-grid">
+        <div class="lobby-card">
+          <h3>Players</h3>
+          <div id="lobbyPlayers" class="lobby-players"></div>
+          <div class="lobby-code-row">
+            <span id="lobbyMeta" class="tiny-note"></span>
+            <button id="btnLobbyCopyCode" class="btn btn-secondary btn-sm" type="button">Copy code</button>
+            <button id="btnLobbyCopyLink" class="btn btn-primary btn-sm" type="button">Copy invite link</button>
+          </div>
+        </div>
+        <div class="lobby-card">
+          <h3>Match setup</h3>
+          <p id="lobbySettings" class="lobby-settings"></p>
+          <p id="lobbyHint" class="field-hint"></p>
+          <div class="lobby-actions">
+            <button id="btnLobbyLoadRom" class="btn btn-secondary" type="button">Choose ROM</button>
+            <button id="btnLobbyReady" class="btn btn-secondary" type="button">I'm Ready</button>
+            <button id="btnLobbyStart" class="btn btn-primary" type="button" hidden>Start Match</button>
+            <button id="btnLobbyLeave" class="btn btn-danger-outline" type="button">Leave Room</button>
+          </div>
+          <p id="lobbyPing" class="tiny-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Friends -->
+    <section id="screenFriends" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="multiplayer" type="button">← Multiplayer</button>
+        <div>
+          <p class="eyebrow">Rivals &amp; co-op buddies</p>
+          <h2>Friends</h2>
+        </div>
+      </header>
+      <div class="form-card">
+        <div class="inline-form">
+          <input id="friendNameInput" class="text-input" type="text" maxlength="20" placeholder="Friend's display name" autocomplete="off" />
+          <button id="btnAddFriend" class="btn btn-primary btn-sm" type="button">Save friend</button>
+        </div>
+        <p class="tiny-note">Friends are stored on this device. Copy an invite link from your lobby to send them straight into your room.</p>
+        <div id="friendsList" class="room-list"></div>
+        <p id="friendsEmpty" class="empty-note">No friends saved yet.</p>
+      </div>
+    </section>
+
+    <!-- Profile -->
+    <section id="screenProfile" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="main" type="button">← Menu</button>
+        <div>
+          <p class="eyebrow">Player card</p>
+          <h2>Profile</h2>
+        </div>
+        <span id="profileBackendStatus" class="status-pill">Local profile</span>
+      </header>
+      <div class="profile-grid">
+        <div class="form-card profile-edit">
+          <span class="profile-avatar" id="profileAvatar">P</span>
+          <label class="field-group">Display name
+            <input id="profName" class="text-input" type="text" maxlength="20" autocomplete="off" />
+          </label>
+          <div class="field-group">Accent color
+            <div class="color-row" id="profColors"></div>
+          </div>
+          <button id="btnSaveProfile" class="btn btn-primary" type="button">Save profile</button>
+        </div>
+        <div class="lobby-card">
+          <h3>Stats</h3>
+          <div class="stat-row">
+            <div class="stat"><strong id="statMatches">0</strong><span>Matches started</span></div>
+            <div class="stat"><strong id="statRoomsHosted">0</strong><span>Rooms hosted</span></div>
+            <div class="stat"><strong id="statGames">0</strong><span>Games loaded</span></div>
+          </div>
+          <h3>Recent matches</h3>
+          <div id="profileHistory" class="history-list"></div>
+          <p id="profileHistoryEmpty" class="empty-note" hidden>No matches yet. Start a room to play online.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Match history -->
+    <section id="screenHistory" class="ui-screen panel-screen" hidden>
+      <header class="screen-head">
+        <button class="back-btn" data-back="multiplayer" type="button">← Multiplayer</button>
+        <div>
+          <p class="eyebrow">Session log</p>
+          <h2>Match History</h2>
+        </div>
+      </header>
+      <div class="history-list" id="fullHistoryList"></div>
+      <p id="fullHistoryEmpty" class="empty-note" hidden>No matches yet.</p>
+    </section>
+
+    <!-- Settings -->
+    <section id="screenSettings" class="ui-screen panel-screen settings-screen" hidden>
+      <header class="screen-head">
+        <button id="btnSettingsBack" class="back-btn" type="button">← Back</button>
+        <div>
+          <p class="eyebrow">Tune your setup</p>
+          <h2>Settings</h2>
+        </div>
+        <span id="settingsBackendStatus" class="status-pill">Backend</span>
+      </header>
+      <div class="settings-tabs chip-row" role="tablist">
+        <button class="chip active" type="button" data-settings-tab="graphics">Graphics</button>
+        <button class="chip" type="button" data-settings-tab="audio">Audio</button>
+        <button class="chip" type="button" data-settings-tab="controls">Controls</button>
+        <button class="chip" type="button" data-settings-tab="network">Network</button>
+      </div>
+      <div class="settings-body">
+        <div id="tabGraphics" class="settings-panel">
+          <div class="settings-block">
+            <h3>Quality preset</h3>
+            <div class="chip-row" id="gfxPresets">
+              <button class="chip" type="button" data-gfx-preset="off">Raw</button>
+              <button class="chip" type="button" data-gfx-preset="low">Low</button>
+              <button class="chip" type="button" data-gfx-preset="medium">Medium</button>
+              <button class="chip" type="button" data-gfx-preset="high">High</button>
+              <button class="chip" type="button" data-gfx-preset="ultra">Ultra</button>
+              <button class="chip" type="button" data-gfx-preset="custom">Custom</button>
+            </div>
+            <p class="field-hint" id="gfxPresetHint">GPU post-FX overlay for the 2D emulator canvas — no fake 3D, just sharp scaling, LCD/CRT shading and color grading.</p>
+          </div>
+          <div class="settings-block">
+            <h3>Shader mode</h3>
+            <label class="field-group">Mode
+              <select id="gfxShader" class="text-input">
+                <option value="off">Off (raw output)</option>
+                <option value="sharp">Sharp-bilinear + unsharp mask</option>
+                <option value="smooth">Smooth studio upscale</option>
+                <option value="lcd">LCD pixel grid + glow</option>
+                <option value="crt">CRT scanlines + curvature + bloom</option>
+                <option value="cinema">Cinema bloom + warm grade</option>
+              </select>
+            </label>
+            <div class="slider-grid">
+              <label class="slider-row">Scanlines <input type="range" min="0" max="1" step="0.01" data-gfx="scanlines" /> <output></output></label>
+              <label class="slider-row">LCD grid <input type="range" min="0" max="1" step="0.01" data-gfx="grid" /> <output></output></label>
+              <label class="slider-row">Curvature <input type="range" min="0" max="0.4" step="0.01" data-gfx="curvature" /> <output></output></label>
+              <label class="slider-row">Bloom <input type="range" min="0" max="1" step="0.01" data-gfx="bloom" /> <output></output></label>
+              <label class="slider-row">Vignette <input type="range" min="0" max="0.6" step="0.01" data-gfx="vignette" /> <output></output></label>
+              <label class="slider-row">Brightness <input type="range" min="0.6" max="1.6" step="0.01" data-gfx="brightness" /> <output></output></label>
+              <label class="slider-row">Contrast <input type="range" min="0.6" max="1.6" step="0.01" data-gfx="contrast" /> <output></output></label>
+              <label class="slider-row">Saturation <input type="range" min="0" max="2" step="0.01" data-gfx="saturation" /> <output></output></label>
+              <label class="slider-row">Warmth <input type="range" min="-0.3" max="0.3" step="0.01" data-gfx="warmth" /> <output></output></label>
+              <label class="slider-row">Sharpen <input type="range" min="0" max="1" step="0.01" data-gfx="sharpen" /> <output></output></label>
+            </div>
+            <button id="btnResetGraphics" class="btn btn-secondary btn-sm" type="button">Reset graphics</button>
+          </div>
+        </div>
+
+        <div id="tabAudio" class="settings-panel" hidden>
+          <div class="settings-block">
+            <h3>Mixer</h3>
+            <div class="slider-grid">
+              <label class="slider-row">Master <input type="range" min="0" max="1" step="0.01" data-aud="master" /> <output></output></label>
+              <label class="slider-row">Game audio <input type="range" min="0" max="1" step="0.01" data-aud="game" /> <output></output></label>
+              <label class="slider-row">UI sounds <input type="range" min="0" max="1" step="0.01" data-aud="ui" /> <output></output></label>
+              <label class="slider-row">Ambient music <input type="range" min="0" max="1" step="0.01" data-aud="music" /> <output></output></label>
+            </div>
+            <label class="remember-toggle"><input id="chkAudioMuted" type="checkbox" /><span>Mute all audio</span></label>
+            <p class="field-hint">UI blips and the ambient loop are original, synthesized live with WebAudio. Game audio comes from the emulator core.</p>
+            <button id="btnResetAudio" class="btn btn-secondary btn-sm" type="button">Reset audio</button>
+          </div>
+        </div>
+
+        <div id="tabControls" class="settings-panel" hidden>
+          <div class="settings-block">
+            <h3>On-screen pad</h3>
+            <label class="remember-toggle"><input id="chkHaptics" type="checkbox" /><span>Haptic feedback on button press</span></label>
+            <div class="slider-grid">
+              <label class="slider-row">Pad size <input type="range" min="0.75" max="1.4" step="0.01" data-ctl="padScale" /> <output></output></label>
+              <label class="slider-row">Pad opacity <input type="range" min="0.35" max="1" step="0.01" data-ctl="padOpacity" /> <output></output></label>
+            </div>
+            <p class="field-hint">Keyboard: Arrows move · Z B · X A · A/S Y/X · Q/E L/R · Shift Select · Enter Start. Gamepads work through EmulatorJS's pad handler.</p>
+          </div>
+        </div>
+
+        <div id="tabNetwork" class="settings-panel" hidden>
+          <div class="settings-block">
+            <h3>Multiplayer backend</h3>
+            <label class="field-group">Lobby server URL
+              <input id="apiBaseInput" class="text-input" type="url" placeholder="Leave empty for same origin (e.g. http://192.168.1.20:8787)" autocomplete="off" />
+            </label>
+            <div class="form-actions">
+              <button id="btnApplyApi" class="btn btn-primary btn-sm" type="button">Apply &amp; test</button>
+              <button id="btnResetApi" class="btn btn-secondary btn-sm" type="button">Use same origin</button>
+            </div>
+            <p id="apiStatusText" class="field-hint"></p>
+            <p class="field-hint">Run <code>npm start</code> and open this app from the server, or host the static frontend on GitHub Pages and point it at your server URL. The backend never receives ROMs or video.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="screenPause" class="ui-screen pause-screen" hidden>
+      <div class="pause-card">
+        <p class="eyebrow">Paused</p>
+        <h2 id="pauseTitle">Game</h2>
+        <div class="pause-list">
+          <button id="btnPauseResume" class="menu-btn menu-btn-primary" type="button">Resume</button>
+          <button id="btnPauseSave" class="menu-btn" type="button">Quick Save</button>
+          <button id="btnPauseLoad" class="menu-btn" type="button">Quick Load</button>
+          <button id="btnPauseSettings" class="menu-btn" type="button">Settings</button>
+          <button id="btnPauseRestart" class="menu-btn" type="button">Restart Game</button>
+          <button id="btnPauseExit" class="menu-btn menu-btn-danger" type="button">Exit to Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loading -->
+    <section id="screenLoading" class="ui-screen loading-screen" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loadingText">Loading…</p>
+    </section>
+  </div>
+
   <!-- Rotate hint shown on portrait mobile viewports unless dismissed -->
   <div id="rotateHint" class="rotate-hint" role="dialog" aria-label="Landscape orientation recommended" hidden>
     <div class="rotate-card">
@@ -36,12 +464,12 @@
     </div>
   </div>
 
-  <!-- Online P1/P2 Modal -->
+  <!-- Online P1/P2 Modal (direct P2P mode) -->
   <div id="onlineModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Online P1 and P2 Multiplayer" hidden>
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2>Online P1 / P2</h2>
+          <h2>Direct P2P — Online P1 / P2</h2>
           <p class="modal-sub">Peer-to-peer WebRTC — P2 needs no ROM file.</p>
         </div>
         <button id="btnCloseOnline" class="icon-close" type="button" aria-label="Close online menu">✕</button>
@@ -66,8 +494,8 @@
         </div>
 
         <div id="hostIdleBox" class="action-stack">
-          <button id="btnCreateRoom" class="btn btn-primary" type="button">Create Online Room</button>
-          <p class="tiny-note">You can create a room before or after loading your ROM. Best over Wi-Fi / standard NAT.</p>
+          <button id="btnCreateRoom" class="btn btn-primary" type="button">Create P2P Room</button>
+          <p class="tiny-note">Direct mode works without the lobby server. Best over Wi-Fi / standard NAT.</p>
         </div>
 
         <div id="hostActiveBox" class="room-box" hidden>
@@ -106,7 +534,7 @@
             <button id="btnJoinRoom" class="btn btn-primary" type="button">Join as P2</button>
           </div>
           <p id="joinError" class="error-inline" hidden></p>
-          <p class="tiny-note">You'll receive P1's live screen & audio and control the game with your landscape pad.</p>
+          <p class="tiny-note">You'll receive P1's live screen &amp; audio and control the game with your landscape pad.</p>
         </div>
 
         <div id="joinActiveBox" class="room-box" hidden>
@@ -141,6 +569,11 @@
 
         <button id="btnQuickSwap" class="tb-btn" type="button" title="Swap P1 ↔ P2 assignment" hidden>
           <span id="quickSwapLabel" class="tb-label-always">P1|P2</span>
+        </button>
+
+        <button id="btnMenu" class="tb-btn" type="button" title="Pause menu">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>
+          <span class="tb-label">Menu</span>
         </button>
 
         <button id="btnOpenRom" class="tb-btn" type="button" title="Load ROM file">
@@ -232,6 +665,7 @@
                 <button id="btnChooseFile" class="btn btn-primary" type="button">Choose ROM</button>
                 <button id="btnResumeSaved" class="btn btn-secondary" type="button" hidden>Resume Last</button>
                 <button id="btnOpenOnlineLauncher" class="btn btn-secondary" type="button">Join P2</button>
+                <button id="btnLauncherBack" class="btn btn-ghost" type="button">Main Menu</button>
               </div>
 
               <div class="console-row">
@@ -301,6 +735,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2.4"></script>
 </body>
 </html>

@@ -1,0 +1,5 @@
+# Optional accelerator wheels for the PocketAdvance Colab pipeline.
+# The pipeline runs with the Python standard library alone, but installs these
+# in Colab for CUDA-vectorised LUT generation and frame-grade benchmarking.
+# torch is preinstalled on Colab GPU runtimes; leave it un-pinned so Colab's CUDA build is kept.
+numpy>=1.26
