@@ -1,0 +1,110 @@
+name: Build PocketAdvance Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 35 & Build Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build Debug APK (installable)
+        run: gradle -p android --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Scan APK (Android Lint + Signature + Manifest + Hygiene)
+        run: |
+          set -euo pipefail
+          gradle -p android --no-daemon :app:lintDebug --stacktrace || true
+          if [[ -f android/app/build/reports/lint-results-debug.txt ]]; then
+            echo "=== LINT SUMMARY ==="
+            cat android/app/build/reports/lint-results-debug.txt
+          fi
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/35.0.0"
+          echo "=== APKSIGNER VERIFY ==="
+          "${BUILD_TOOLS}/apksigner" verify --verbose "$APK"
+          echo "=== AAPT BADGING ==="
+          "${BUILD_TOOLS}/aapt" dump badging "$APK" | head -n 40
+          echo "=== ORIENTATION CHECK ==="
+          "${BUILD_TOOLS}/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E "screenOrientation|hardwareAccelerated|uses-permission" || true
+          echo "=== ROM HYGIENE CHECK ==="
+          if unzip -l "$APK" | grep -iE '\.(gba|gb|gbc|nes|sfc|smc|md|z64|n64|rom)$'; then
+            echo "ERROR: ROM file found inside APK!" >&2
+            exit 1
+          fi
+          echo "APK scan passed: valid signature, zero ROMs bundled."
+
+      - name: Stage APK and SHA256
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/PocketAdvance-v1.0.0-Android-Landscape.apk
+          (cd dist && sha256sum PocketAdvance-v1.0.0-Android-Landscape.apk > PocketAdvance-v1.0.0-Android-Landscape.apk.sha256)
+          ls -lh dist
+          cat dist/PocketAdvance-v1.0.0-Android-Landscape.apk.sha256
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketAdvance-v1.0.0-Android-Landscape.apk
+          path: dist/*
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0"
+          cat > release-notes.md <<'EOF'
+          ## PocketAdvance v1.0.0 — Android Landscape APK
+
+          Installable Android WebView wrapper for [PocketAdvance](https://shadow12145s.github.io/gba-landscape-player/).
+
+          ### Features
+          - Locked **landscape** (`sensorLandscape`) with immersive fullscreen
+          - Built-in Android file picker for local `.gba`, `.gb`, `.gbc`, `.nes`, `.sfc`, `.md`, `.n64`, `.z64`, `.zip` ROMs (zero ROMs bundled)
+          - Supports **Online P1/P2 WebRTC multiplayer** (Dual P1+P2, Both P1, Turn Swap) and deep-links for `#room=XXXX` invites
+          - Haptic feedback, auto-play media for P2 live stream, and automatic updates from GitHub Pages
+
+          > Debug-signed APK so it installs directly for testing (enable "Install unknown apps" if prompted).
+          EOF
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          else
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "PocketAdvance v1.0.0 (Android Landscape APK)" \
+              --notes-file release-notes.md
+          fi
