@@ -1,9 +1,48 @@
 const EJS_DATA_PATH = "https://cdn.emulatorjs.org/stable/data/";
+const PEERJS_CDN = "https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js";
+const PEER_PREFIX = "pocketadv-";
 const DB_NAME = "PocketAdvanceDB";
 const DB_VERSION = 1;
 const STORE_NAME = "roms";
 const KEY_SAVED = "savedRom";
 const KEY_PENDING = "pendingRom";
+
+// Capture RetroArch/EmulatorJS WebAudio stream safely so P2 receives live audio over WebRTC
+const audioTap = { ctx: null, dest: null, tapped: new WeakSet() };
+(function installAudioTap() {
+  const OrigAC = window.AudioContext || window.webkitAudioContext;
+  if (!OrigAC || typeof AudioNode === "undefined") return;
+  const origConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (...args) {
+    const res = origConnect.apply(this, args);
+    try {
+      const target = args[0];
+      if (target && target.context && target === target.context.destination) {
+        if (!audioTap.ctx || audioTap.ctx !== target.context) {
+          audioTap.ctx = target.context;
+          audioTap.dest = target.context.createMediaStreamDestination();
+        }
+        if (!audioTap.tapped.has(this)) {
+          audioTap.tapped.add(this);
+          origConnect.call(this, audioTap.dest);
+        }
+      }
+    } catch {
+      // Never break native audio playback
+    }
+    return res;
+  };
+})();
+
+const MODE_INFO = {
+  dual: "Separate P1 & P2 controllers — ideal for NES, SNES, Genesis & N64 2-player games.",
+  turn: "Pass-the-controller mode — works on single-player handhelds (GBA/GB/GBC) & any game.",
+  coop: "Both P1 & P2 control Player 1 simultaneously for shared play.",
+};
+
+const DUAL_CAPABLE_CORES = new Set(["nes", "snes", "segaMD", "n64"]);
+const FOUR_BTN_CORES = new Set(["snes", "n64"]);
+const ASPECT_4_3_CORES = new Set(["nes", "snes", "segaMD", "n64"]);
 
 const els = {
   rotateHint: document.getElementById("rotateHint"),
@@ -11,10 +50,13 @@ const els = {
   btnForceLandscape: document.getElementById("btnForceLandscape"),
   btnDismissRotate: document.getElementById("btnDismissRotate"),
   romBadge: document.getElementById("romBadge"),
+  netBadge: document.getElementById("netBadge"),
   romInput: document.getElementById("romInput"),
+  coreSelect: document.getElementById("coreSelect"),
   btnOpenRom: document.getElementById("btnOpenRom"),
   btnChooseFile: document.getElementById("btnChooseFile"),
   btnResumeSaved: document.getElementById("btnResumeSaved"),
+  btnOpenOnlineLauncher: document.getElementById("btnOpenOnlineLauncher"),
   btnForgetRom: document.getElementById("btnForgetRom"),
   romMeta: document.getElementById("romMeta"),
   metaTitle: document.getElementById("metaTitle"),
@@ -27,6 +69,13 @@ const els = {
   errorBanner: document.getElementById("errorBanner"),
   errorText: document.getElementById("errorText"),
   btnErrorClose: document.getElementById("btnErrorClose"),
+  remoteVideo: document.getElementById("remoteVideo"),
+  btnTapAudio: document.getElementById("btnTapAudio"),
+  guestWaitOverlay: document.getElementById("guestWaitOverlay"),
+  guestWaitText: document.getElementById("guestWaitText"),
+  btnOnline: document.getElementById("btnOnline"),
+  btnQuickSwap: document.getElementById("btnQuickSwap"),
+  quickSwapLabel: document.getElementById("quickSwapLabel"),
   btnSaveState: document.getElementById("btnSaveState"),
   btnLoadState: document.getElementById("btnLoadState"),
   btnFastForward: document.getElementById("btnFastForward"),
@@ -38,10 +87,44 @@ const els = {
   btnFullscreen: document.getElementById("btnFullscreen"),
   dpad: document.getElementById("dpad"),
   toast: document.getElementById("toast"),
+  // Modal
+  onlineModal: document.getElementById("onlineModal"),
+  btnCloseOnline: document.getElementById("btnCloseOnline"),
+  tabHost: document.getElementById("tabHost"),
+  tabJoin: document.getElementById("tabJoin"),
+  panelHost: document.getElementById("panelHost"),
+  panelJoin: document.getElementById("panelJoin"),
+  modeChips: document.getElementById("modeChips"),
+  modeDesc: document.getElementById("modeDesc"),
+  hostIdleBox: document.getElementById("hostIdleBox"),
+  hostActiveBox: document.getElementById("hostActiveBox"),
+  btnCreateRoom: document.getElementById("btnCreateRoom"),
+  hostRoomCode: document.getElementById("hostRoomCode"),
+  btnCopyCode: document.getElementById("btnCopyCode"),
+  btnCopyLink: document.getElementById("btnCopyLink"),
+  hostDot: document.getElementById("hostDot"),
+  hostStatusText: document.getElementById("hostStatusText"),
+  hostPing: document.getElementById("hostPing"),
+  turnBox: document.getElementById("turnBox"),
+  activeTurnLabel: document.getElementById("activeTurnLabel"),
+  btnSwapTurn: document.getElementById("btnSwapTurn"),
+  btnCloseRoom: document.getElementById("btnCloseRoom"),
+  joinIdleBox: document.getElementById("joinIdleBox"),
+  joinActiveBox: document.getElementById("joinActiveBox"),
+  joinCodeInput: document.getElementById("joinCodeInput"),
+  btnJoinRoom: document.getElementById("btnJoinRoom"),
+  joinError: document.getElementById("joinError"),
+  joinDot: document.getElementById("joinDot"),
+  joinStatusText: document.getElementById("joinStatusText"),
+  joinPing: document.getElementById("joinPing"),
+  joinMetaText: document.getElementById("joinMetaText"),
+  btnLeaveRoom: document.getElementById("btnLeaveRoom"),
 };
 
 let emulatorBooted = false;
 let gameStarted = false;
+let currentCore = "gba";
+let currentTitle = "";
 let fastForwardOn = false;
 let isMuted = false;
 let currentRomUrl = null;
@@ -49,7 +132,20 @@ let rotateDismissed = false;
 let toastTimer = null;
 let activeVolume = 1;
 
-// Auto-hide touch controls on desktop pointers without touch capability
+// Online P1/P2 state
+const net = {
+  role: "solo", // "solo" | "host" | "guest"
+  mode: "turn", // "dual" | "turn" | "coop"
+  activeTurn: 1, // 1 or 2 (used in "turn" mode)
+  roomCode: "",
+  peer: null,
+  conn: null,
+  mediaCall: null,
+  pingTimer: null,
+  peerLoaded: false,
+  remoteHeld: new Set(),
+};
+
 const isTouchDevice =
   window.matchMedia("(pointer: coarse)").matches ||
   "ontouchstart" in window ||
@@ -61,7 +157,7 @@ if (!isTouchDevice) {
   els.btnTogglePad.setAttribute("aria-pressed", "false");
 }
 
-function showToast(msg, ms = 1800) {
+function showToast(msg, ms = 2000) {
   els.toast.textContent = msg;
   els.toast.hidden = false;
   clearTimeout(toastTimer);
@@ -70,7 +166,7 @@ function showToast(msg, ms = 1800) {
   }, ms);
 }
 
-function haptic(ms = 8) {
+function haptic(ms = 7) {
   if (typeof navigator.vibrate === "function") {
     try {
       navigator.vibrate(ms);
@@ -83,6 +179,12 @@ function haptic(ms = 8) {
 function formatBytes(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   return `${Math.round(bytes / 1024)} KB`;
+}
+
+function applyConsoleLayout(core) {
+  document.body.classList.toggle("aspect-4-3", ASPECT_4_3_CORES.has(core));
+  document.body.classList.toggle("buttons-4", FOUR_BTN_CORES.has(core));
+  setTimeout(() => window.EJS_emulator?.handleResize?.(), 100);
 }
 
 // ---------- IndexedDB helper ----------
@@ -149,28 +251,33 @@ async function idbDel(key) {
 
 // ---------- ROM Header Inspector ----------
 function hashString(str) {
-  // Deterministic positive 31-bit integer for EJS_gameID so saves stay separated per ROM
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return (h >>> 0) % 2147483000 + 1;
+  return ((h >>> 0) % 2147483000) + 1;
 }
 
 function detectCore(filename) {
+  const override = els.coreSelect.value;
+  if (override && override !== "auto") return override;
   const lower = filename.toLowerCase();
   if (lower.endsWith(".gb")) return "gb";
   if (lower.endsWith(".gbc")) return "gbc";
-  return "gba"; // EmulatorJS maps 'gba' directly to mGBA
+  if (lower.endsWith(".nes") || lower.endsWith(".fds")) return "nes";
+  if (lower.endsWith(".sfc") || lower.endsWith(".smc") || lower.endsWith(".snes")) return "snes";
+  if (lower.endsWith(".md") || lower.endsWith(".gen") || lower.endsWith(".smd")) return "segaMD";
+  if (lower.endsWith(".n64") || lower.endsWith(".z64") || lower.endsWith(".v64")) return "n64";
+  return "gba";
 }
 
-function parseRomInfo(name, buffer) {
+function parseRomInfo(name, buffer, forcedCore = null) {
   const bytes = new Uint8Array(buffer);
   const ext = name.split(".").pop()?.toLowerCase() || "gba";
-  const core = detectCore(name);
+  const core = forcedCore || detectCore(name);
   let title = name.replace(/\.[^.]+$/, "");
-  let code = ext.toUpperCase();
+  let code = core.toUpperCase();
 
   if (ext === "gba" && bytes.length >= 0xc0 && bytes[0xb2] === 0x96) {
     const rawTitle = Array.from(bytes.slice(0xa0, 0xac))
@@ -192,7 +299,7 @@ function parseRomInfo(name, buffer) {
   }
 
   const sample = bytes.subarray(0, Math.min(bytes.length, 4096));
-  let fp = `${name}:${bytes.length}:${code}:`;
+  let fp = `${name}:${bytes.length}:${code}:${core}:`;
   for (let i = 0; i < sample.length; i += 64) {
     fp += sample[i].toString(16);
   }
@@ -214,7 +321,7 @@ function renderSavedMeta(record) {
     return;
   }
   els.metaTitle.textContent = record.title || record.name;
-  els.metaDetails.textContent = `${record.code} • ${formatBytes(record.size)} • stored locally`;
+  els.metaDetails.textContent = `${record.code} • ${record.core.toUpperCase()} • ${formatBytes(record.size)}`;
   els.romMeta.hidden = false;
   els.btnResumeSaved.hidden = false;
 }
@@ -225,7 +332,6 @@ function updateRotateHint() {
   const isMobileWidth = Math.min(window.innerWidth, window.innerHeight) < 700 || isTouchDevice;
   const forced = document.body.classList.contains("force-landscape");
   if (!isPortrait && forced) {
-    // User physically rotated their phone; remove CSS rotation so native landscape takes over
     document.body.classList.remove("force-landscape");
     els.btnRotateToggle?.classList.remove("active");
     els.btnRotateToggle?.setAttribute("aria-pressed", "false");
@@ -259,18 +365,16 @@ async function enterFullscreenLandscape() {
       await root.webkitRequestFullscreen();
     }
   } catch {
-    // Fullscreen might be blocked in some WebViews
+    // ignore
   }
-
   try {
     if (screen.orientation && screen.orientation.lock) {
       await screen.orientation.lock("landscape");
       showToast("Landscape locked");
     }
   } catch {
-    // Orientation lock is only supported in fullscreen / compatible browsers
+    // ignore
   }
-
   rotateDismissed = true;
   updateRotateHint();
   setTimeout(() => window.EJS_emulator?.handleResize?.(), 200);
@@ -293,9 +397,13 @@ function showError(message) {
 }
 
 async function launchRom(name, buffer, meta = null) {
-  // If an emulator instance is already running, reload cleanly using pending slot
+  if (net.role === "guest") {
+    showToast("Leave P2 room to load your own ROM", 2400);
+    return;
+  }
+
   if (emulatorBooted) {
-    await idbSet(KEY_PENDING, { name, buffer, savedAt: Date.now() });
+    await idbSet(KEY_PENDING, { name, buffer, core: meta?.core || null, savedAt: Date.now() });
     if (els.chkRemember.checked) {
       const info = meta || parseRomInfo(name, buffer);
       await idbSet(KEY_SAVED, { ...info, buffer, savedAt: Date.now() });
@@ -305,12 +413,19 @@ async function launchRom(name, buffer, meta = null) {
   }
 
   const info = meta || parseRomInfo(name, buffer);
-  emulatorBooted = true;
+  currentCore = info.core;
+  currentTitle = info.title;
+  applyConsoleLayout(info.core);
+  // Default online mode based on console capability if not already connected
+  if (net.role !== "host" || !net.conn?.open) {
+    setOnlineMode(DUAL_CAPABLE_CORES.has(info.core) ? "dual" : "turn");
+  }
 
+  emulatorBooted = true;
   els.launcher.hidden = true;
   els.errorBanner.hidden = true;
   els.bootOverlay.hidden = false;
-  els.bootStatus.textContent = `Loading ${info.title} (${info.core.toUpperCase()} / mGBA)…`;
+  els.bootStatus.textContent = `Loading ${info.title} (${info.core.toUpperCase()})…`;
   els.romBadge.textContent = info.title;
   els.romBadge.hidden = false;
 
@@ -360,6 +475,11 @@ async function launchRom(name, buffer, meta = null) {
     setGameControlsEnabled(true);
     window.EJS_emulator?.handleResize?.();
     showToast(`${info.title} ready`);
+    // If P2 already joined before ROM finished booting, push metadata & stream now
+    if (net.role === "host" && net.conn?.open) {
+      sendHostMeta();
+      startHostMediaStream(net.conn.peer);
+    }
   };
 
   window.EJS_onSaveState = () => showToast("State saved");
@@ -377,9 +497,9 @@ async function launchRom(name, buffer, meta = null) {
 
 async function handleSelectedFile(file) {
   if (!file) return;
-  const okExt = /\.(gba|gb|gbc|zip)$/i.test(file.name);
+  const okExt = /\.(gba|gb|gbc|nes|fds|sfc|smc|snes|md|gen|smd|bin|n64|z64|v64|zip)$/i.test(file.name);
   if (!okExt) {
-    showToast("Pick a .gba, .gb, .gbc, or .zip file", 2600);
+    showToast("Unsupported file format", 2400);
     return;
   }
 
@@ -387,23 +507,425 @@ async function handleSelectedFile(file) {
   try {
     buffer = await file.arrayBuffer();
   } catch {
-    showToast("Could not read file", 2600);
+    showToast("Could not read file", 2400);
     return;
   }
 
   const info = parseRomInfo(file.name, buffer);
-
   if (els.chkRemember.checked) {
     await idbSet(KEY_SAVED, { ...info, buffer, savedAt: Date.now() });
     renderSavedMeta({ ...info });
   }
-
   await launchRom(file.name, buffer, info);
 }
 
+// ---------- Online P1 / P2 WebRTC (PeerJS) ----------
+function loadPeerJS() {
+  if (window.Peer) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = PEERJS_CDN;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("Could not load PeerJS library from CDN."));
+    document.head.appendChild(s);
+  });
+}
+
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  const arr = new Uint8Array(4);
+  crypto.getRandomValues(arr);
+  for (let i = 0; i < 4; i++) code += chars[arr[i] % chars.length];
+  return code;
+}
+
+function updateOnlineUI() {
+  const isHost = net.role === "host";
+  const isGuest = net.role === "guest";
+  const connected = !!net.conn?.open;
+
+  els.btnOnline.classList.toggle("live", connected);
+  els.btnOnline.classList.toggle("active", isHost || isGuest);
+
+  if (connected) {
+    els.netBadge.textContent = isHost ? "P1 LIVE" : "P2 LIVE";
+    els.netBadge.classList.remove("waiting");
+    els.netBadge.hidden = false;
+  } else if (isHost || isGuest) {
+    els.netBadge.textContent = isHost ? `ROOM ${net.roomCode}` : "JOINING";
+    els.netBadge.classList.add("waiting");
+    els.netBadge.hidden = false;
+  } else {
+    els.netBadge.hidden = true;
+  }
+
+  const showTurn = isHost && net.mode === "turn" && connected;
+  els.turnBox.hidden = !showTurn;
+  els.btnQuickSwap.hidden = !showTurn;
+  els.activeTurnLabel.textContent = `P${net.activeTurn}`;
+  els.quickSwapLabel.textContent = `P${net.activeTurn}`;
+  els.btnQuickSwap.classList.toggle("active", showTurn);
+}
+
+function setOnlineMode(mode) {
+  net.mode = mode;
+  els.modeChips.querySelectorAll(".chip").forEach((c) => {
+    c.classList.toggle("active", c.dataset.mode === mode);
+  });
+  els.modeDesc.textContent = MODE_INFO[mode] || "";
+  releaseAllRemoteInputs();
+  updateOnlineUI();
+  if (net.role === "host" && net.conn?.open) {
+    sendHostMeta();
+    showToast(`Mode: ${mode === "dual" ? "P1 + P2" : mode === "turn" ? "Turn Swap" : "Co-op P1"}`);
+  }
+}
+
+function releaseAllRemoteInputs() {
+  const gm = window.EJS_emulator?.gameManager;
+  if (gm?.simulateInput) {
+    for (const key of net.remoteHeld) {
+      const [player, btnId] = key.split(":").map(Number);
+      gm.simulateInput(player, btnId, 0);
+    }
+  }
+  net.remoteHeld.clear();
+}
+
+function sendHostMeta() {
+  if (!net.conn?.open) return;
+  net.conn.send({
+    t: "meta",
+    title: currentTitle || "Waiting for ROM…",
+    core: currentCore,
+    gameStarted,
+    mode: net.mode,
+    activeTurn: net.activeTurn,
+  });
+}
+
+function startHostMediaStream(remotePeerId) {
+  if (!net.peer || !gameStarted) return;
+  const canvas = document.querySelector("#game canvas");
+  if (!canvas || !canvas.captureStream) {
+    showToast("Browser does not support canvas streaming", 2600);
+    return;
+  }
+
+  try {
+    net.mediaCall?.close();
+  } catch {
+    // ignore
+  }
+
+  const videoStream = canvas.captureStream(30);
+  const tracks = [...videoStream.getVideoTracks()];
+  if (audioTap.dest?.stream) {
+    for (const t of audioTap.dest.stream.getAudioTracks()) {
+      tracks.push(t);
+    }
+  }
+  const combined = new MediaStream(tracks);
+  const call = net.peer.call(remotePeerId, combined);
+  net.mediaCall = call;
+  call.on("error", () => {
+    showToast("Video stream warning — check Wi-Fi/NAT", 2400);
+  });
+}
+
+function destroyOnlineSession() {
+  clearInterval(net.pingTimer);
+  net.pingTimer = null;
+  releaseAllRemoteInputs();
+
+  try { net.mediaCall?.close(); } catch { /* ignore */ }
+  try { net.conn?.close(); } catch { /* ignore */ }
+  try { net.peer?.destroy(); } catch { /* ignore */ }
+
+  net.mediaCall = null;
+  net.conn = null;
+  net.peer = null;
+  net.roomCode = "";
+  net.role = "solo";
+
+  els.hostIdleBox.hidden = false;
+  els.hostActiveBox.hidden = true;
+  els.hostPing.hidden = true;
+  els.joinIdleBox.hidden = false;
+  els.joinActiveBox.hidden = true;
+  els.joinPing.hidden = true;
+  els.joinError.hidden = true;
+
+  // Restore guest UI
+  els.remoteVideo.srcObject = null;
+  els.remoteVideo.hidden = true;
+  els.btnTapAudio.hidden = true;
+  els.guestWaitOverlay.hidden = true;
+  if (!emulatorBooted) {
+    els.launcher.hidden = false;
+    els.romBadge.hidden = true;
+    applyConsoleLayout("gba");
+  }
+
+  updateOnlineUI();
+}
+
+function applyRemoteInput(btnId, val) {
+  const gm = window.EJS_emulator?.gameManager;
+  if (!gameStarted || !gm?.simulateInput) return;
+
+  let player = null;
+  if (net.mode === "dual") {
+    player = 1; // Real Player 2
+  } else if (net.mode === "coop") {
+    player = 0; // Shared Player 1
+  } else if (net.mode === "turn") {
+    if (net.activeTurn !== 2) return;
+    player = 0;
+  }
+
+  if (player === null) return;
+  const key = `${player}:${btnId}`;
+  if (val === 1) {
+    net.remoteHeld.add(key);
+  } else {
+    net.remoteHeld.delete(key);
+  }
+  gm.simulateInput(player, btnId, val);
+}
+
+async function createHostRoom() {
+  destroyOnlineSession();
+  els.btnCreateRoom.disabled = true;
+  els.btnCreateRoom.textContent = "Starting…";
+  try {
+    await loadPeerJS();
+    const code = makeRoomCode();
+    const peerId = `${PEER_PREFIX}${code}`;
+
+    const peer = new window.Peer(peerId, {
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+        ],
+      },
+    });
+
+    net.role = "host";
+    net.roomCode = code;
+    net.peer = peer;
+
+    peer.on("open", () => {
+      els.hostRoomCode.textContent = code;
+      els.hostIdleBox.hidden = true;
+      els.hostActiveBox.hidden = false;
+      els.hostDot.className = "dot";
+      els.hostStatusText.textContent = "Waiting for Player 2…";
+      updateOnlineUI();
+      showToast(`Room ${code} ready`);
+    });
+
+    peer.on("connection", (conn) => {
+      if (net.conn?.open) {
+        conn.close();
+        return;
+      }
+      net.conn = conn;
+      conn.on("open", () => {
+        els.hostDot.className = "dot ok";
+        els.hostStatusText.textContent = "Player 2 connected!";
+        updateOnlineUI();
+        sendHostMeta();
+        if (gameStarted) {
+          startHostMediaStream(conn.peer);
+        }
+        showToast("Player 2 joined!");
+        net.pingTimer = setInterval(() => {
+          if (net.conn?.open) net.conn.send({ t: "ping", ts: Date.now() });
+        }, 2500);
+      });
+
+      conn.on("data", (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.t === "in") {
+          applyRemoteInput(msg.b, msg.v ? 1 : 0);
+        } else if (msg.t === "ping") {
+          conn.send({ t: "pong", ts: msg.ts });
+        } else if (msg.t === "pong") {
+          const rtt = Math.max(1, Date.now() - msg.ts);
+          els.hostPing.textContent = `${rtt} ms`;
+          els.hostPing.hidden = false;
+        }
+      });
+
+      conn.on("close", () => {
+        clearInterval(net.pingTimer);
+        releaseAllRemoteInputs();
+        net.conn = null;
+        try { net.mediaCall?.close(); } catch { /* ignore */ }
+        els.hostDot.className = "dot";
+        els.hostStatusText.textContent = "Player 2 disconnected — waiting…";
+        els.hostPing.hidden = true;
+        updateOnlineUI();
+        showToast("Player 2 left");
+      });
+    });
+
+    peer.on("error", (err) => {
+      els.hostDot.className = "dot err";
+      els.hostStatusText.textContent = `Connection error: ${err.type || err.message}`;
+    });
+  } catch (e) {
+    showToast(e.message || "Could not start room", 2800);
+    destroyOnlineSession();
+  } finally {
+    els.btnCreateRoom.disabled = false;
+    els.btnCreateRoom.textContent = "Create Online Room";
+  }
+}
+
+async function joinHostRoom(rawCode) {
+  const code = (rawCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 4) {
+    els.joinError.textContent = "Enter the 4-character room code from P1.";
+    els.joinError.hidden = false;
+    return;
+  }
+
+  destroyOnlineSession();
+  els.joinError.hidden = true;
+  els.joinIdleBox.hidden = true;
+  els.joinActiveBox.hidden = false;
+  els.joinDot.className = "dot";
+  els.joinStatusText.textContent = `Connecting to ${code}…`;
+  els.joinMetaText.textContent = "";
+
+  try {
+    await loadPeerJS();
+    const peer = new window.Peer({
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+        ],
+      },
+    });
+
+    net.role = "guest";
+    net.roomCode = code;
+    net.peer = peer;
+
+    peer.on("open", () => {
+      const conn = peer.connect(`${PEER_PREFIX}${code}`, { reliable: true });
+      net.conn = conn;
+
+      conn.on("open", () => {
+        els.joinDot.className = "dot ok";
+        els.joinStatusText.textContent = `Connected to Room ${code} (P2)`;
+        els.launcher.hidden = true;
+        els.guestWaitOverlay.hidden = false;
+        els.guestWaitText.textContent = "Connected! Waiting for P1's game screen…";
+        // Ensure touch controls are visible on mobile guest
+        if (isTouchDevice) {
+          document.body.classList.add("pad-visible");
+          els.btnTogglePad.classList.add("active");
+          els.btnTogglePad.setAttribute("aria-pressed", "true");
+        }
+        updateOnlineUI();
+        showToast(`Joined Room ${code} as P2`);
+        net.pingTimer = setInterval(() => {
+          if (net.conn?.open) net.conn.send({ t: "ping", ts: Date.now() });
+        }, 2500);
+      });
+
+      conn.on("data", (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.t === "meta") {
+          currentCore = msg.core || "gba";
+          applyConsoleLayout(currentCore);
+          els.romBadge.textContent = `${msg.title} (P2)`;
+          els.romBadge.hidden = false;
+          net.mode = msg.mode || "turn";
+          net.activeTurn = msg.activeTurn || 1;
+          const modeLabel = net.mode === "dual" ? "P1 + P2 Dual" : net.mode === "turn" ? `Turn: P${net.activeTurn}` : "Co-op P1";
+          els.joinMetaText.textContent = `${msg.title} • ${currentCore.toUpperCase()} • ${modeLabel}`;
+          if (!msg.gameStarted) {
+            els.guestWaitOverlay.hidden = false;
+            els.guestWaitText.textContent = "Waiting for P1 to load a ROM…";
+          }
+          if (net.mode === "turn") {
+            showToast(net.activeTurn === 2 ? "Your turn (P2)!" : "P1's turn", 1600);
+          }
+        } else if (msg.t === "ping") {
+          conn.send({ t: "pong", ts: msg.ts });
+        } else if (msg.t === "pong") {
+          const rtt = Math.max(1, Date.now() - msg.ts);
+          els.joinPing.textContent = `${rtt} ms`;
+          els.joinPing.hidden = false;
+        }
+      });
+
+      conn.on("close", () => {
+        showToast("Disconnected from P1");
+        destroyOnlineSession();
+      });
+    });
+
+    peer.on("call", (call) => {
+      call.answer();
+      net.mediaCall = call;
+      call.on("stream", (stream) => {
+        els.guestWaitOverlay.hidden = true;
+        els.launcher.hidden = true;
+        els.remoteVideo.srcObject = stream;
+        els.remoteVideo.hidden = false;
+        const p = els.remoteVideo.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            // Start video muted immediately so gameplay stays live, and prompt for audio
+            els.remoteVideo.muted = true;
+            els.remoteVideo.play().catch(() => {});
+            els.btnTapAudio.hidden = false;
+          });
+        }
+        els.onlineModal.hidden = true;
+        showToast("Live screen connected!");
+      });
+    });
+
+    peer.on("error", (err) => {
+      els.joinDot.className = "dot err";
+      els.joinStatusText.textContent = `Could not connect: ${err.type || err.message}`;
+      els.joinError.textContent = `Connection failed (${err.type || "error"}). Verify the room code and network.`;
+      els.joinError.hidden = false;
+    });
+  } catch (e) {
+    els.joinError.textContent = e.message || "Could not join room.";
+    els.joinError.hidden = false;
+    destroyOnlineSession();
+  }
+}
+
+function swapTurn() {
+  if (net.role !== "host" || net.mode !== "turn") return;
+  releaseAllRemoteInputs();
+  const gm = window.EJS_emulator?.gameManager;
+  if (gm?.simulateInput) {
+    for (const [btnId, count] of buttonRefCounts.entries()) {
+      if (count > 0) gm.simulateInput(0, btnId, 0);
+    }
+  }
+  net.activeTurn = net.activeTurn === 1 ? 2 : 1;
+  updateOnlineUI();
+  sendHostMeta();
+  showToast(`Turn switched → P${net.activeTurn}`);
+}
+
 // ---------- Touch / Pointer Controller Mapping ----------
-// EmulatorJS mGBA input indices (verified from EmulatorJS 4.2.3):
-// B=0, SELECT=2, START=3, UP=4, DOWN=5, LEFT=6, RIGHT=7, A=8, L=10, R=11
+// EmulatorJS button IDs: B=0, Y=1, SELECT=2, START=3, UP=4, DOWN=5, LEFT=6, RIGHT=7, A=8, X=9, L=10, R=11
 const buttonRefCounts = new Map();
 
 function setInput(btnId, down) {
@@ -413,7 +935,13 @@ function setInput(btnId, down) {
 
   if ((prev === 0 && next > 0) || (prev > 0 && next === 0)) {
     const val = next > 0 ? 1 : 0;
-    if (gameStarted && window.EJS_emulator?.gameManager?.simulateInput) {
+    if (net.role === "guest") {
+      if (net.conn?.open) net.conn.send({ t: "in", b: btnId, v: val });
+    } else if (gameStarted && window.EJS_emulator?.gameManager?.simulateInput) {
+      // If Host is in Turn Swap mode and it's P2's turn, ignore local P1 inputs
+      if (net.role === "host" && net.conn?.open && net.mode === "turn" && net.activeTurn === 2) {
+        return;
+      }
       window.EJS_emulator.gameManager.simulateInput(0, btnId, val);
     }
     if (val === 1) haptic(7);
@@ -451,7 +979,7 @@ function bindButton(el) {
 
 document.querySelectorAll("[data-btn]").forEach(bindButton);
 
-// Sliding 8-way D-Pad (supports diagonals and thumb rolling)
+// Sliding 8-way D-Pad (with 90° coordinate remap in Forced Landscape mode)
 (function setupDpad() {
   const dpad = els.dpad;
   const dirEls = {
@@ -468,7 +996,6 @@ document.querySelectorAll("[data-btn]").forEach(bindButton);
     const cy = rect.top + rect.height / 2;
     const rx = (e.clientX - cx) / (rect.width / 2);
     const ry = (e.clientY - cy) / (rect.height / 2);
-    // Remap coordinates when shell is CSS-rotated 90deg clockwise
     const forced = document.body.classList.contains("force-landscape");
     const dx = forced ? ry : rx;
     const dy = forced ? -rx : ry;
@@ -476,10 +1003,10 @@ document.querySelectorAll("[data-btn]").forEach(bindButton);
 
     const nextDirs = new Set();
     if (dist > 0.22) {
-      if (dy < -0.32) nextDirs.add(4); // UP
-      if (dy > 0.32) nextDirs.add(5); // DOWN
-      if (dx < -0.32) nextDirs.add(6); // LEFT
-      if (dx > 0.32) nextDirs.add(7); // RIGHT
+      if (dy < -0.32) nextDirs.add(4);
+      if (dy > 0.32) nextDirs.add(5);
+      if (dx < -0.32) nextDirs.add(6);
+      if (dx > 0.32) nextDirs.add(7);
     }
 
     const prevDirs = pointerDirs.get(e.pointerId) || new Set();
@@ -527,7 +1054,113 @@ document.querySelectorAll("[data-btn]").forEach(bindButton);
   dpad.addEventListener("contextmenu", (e) => e.preventDefault());
 })();
 
-// ---------- Toolbar Events ----------
+// Keyboard forwarding for P2 guests on desktop/laptop
+const KEY_MAP = {
+  ArrowUp: 4,
+  ArrowDown: 5,
+  ArrowLeft: 6,
+  ArrowRight: 7,
+  z: 0,
+  Z: 0,
+  x: 8,
+  X: 8,
+  a: 1,
+  A: 1,
+  s: 9,
+  S: 9,
+  q: 10,
+  Q: 10,
+  e: 11,
+  E: 11,
+  Shift: 2,
+  Enter: 3,
+};
+const guestKeysDown = new Set();
+window.addEventListener("keydown", (e) => {
+  if (net.role !== "guest" || !net.conn?.open) return;
+  if (e.target.tagName === "INPUT") return;
+  const btn = KEY_MAP[e.key];
+  if (btn === undefined || guestKeysDown.has(e.key)) return;
+  e.preventDefault();
+  guestKeysDown.add(e.key);
+  net.conn.send({ t: "in", b: btn, v: 1 });
+});
+window.addEventListener("keyup", (e) => {
+  if (!guestKeysDown.has(e.key)) return;
+  guestKeysDown.delete(e.key);
+  const btn = KEY_MAP[e.key];
+  if (btn !== undefined && net.conn?.open) {
+    net.conn.send({ t: "in", b: btn, v: 0 });
+  }
+});
+
+// ---------- Modal & Toolbar Events ----------
+function openOnlineModal(defaultTab = "host") {
+  els.onlineModal.hidden = false;
+  switchOnlineTab(defaultTab);
+}
+
+function switchOnlineTab(tab) {
+  const isHost = tab === "host";
+  els.tabHost.classList.toggle("active", isHost);
+  els.tabJoin.classList.toggle("active", !isHost);
+  els.tabHost.setAttribute("aria-selected", String(isHost));
+  els.tabJoin.setAttribute("aria-selected", String(!isHost));
+  els.panelHost.hidden = !isHost;
+  els.panelJoin.hidden = isHost;
+}
+
+els.btnOnline.addEventListener("click", () => openOnlineModal(net.role === "guest" ? "join" : "host"));
+els.btnOpenOnlineLauncher.addEventListener("click", () => openOnlineModal("join"));
+els.btnCloseOnline.addEventListener("click", () => { els.onlineModal.hidden = true; });
+els.onlineModal.addEventListener("click", (e) => {
+  if (e.target === els.onlineModal) els.onlineModal.hidden = true;
+});
+els.tabHost.addEventListener("click", () => switchOnlineTab("host"));
+els.tabJoin.addEventListener("click", () => switchOnlineTab("join"));
+els.modeChips.querySelectorAll(".chip").forEach((c) => {
+  c.addEventListener("click", () => setOnlineMode(c.dataset.mode));
+});
+
+els.btnCreateRoom.addEventListener("click", createHostRoom);
+els.btnCloseRoom.addEventListener("click", destroyOnlineSession);
+els.btnSwapTurn.addEventListener("click", swapTurn);
+els.btnQuickSwap.addEventListener("click", swapTurn);
+els.btnJoinRoom.addEventListener("click", () => joinHostRoom(els.joinCodeInput.value));
+els.btnLeaveRoom.addEventListener("click", destroyOnlineSession);
+
+els.btnCopyCode.addEventListener("click", async () => {
+  if (!net.roomCode) return;
+  try {
+    await navigator.clipboard.writeText(net.roomCode);
+    showToast(`Copied code ${net.roomCode}`);
+  } catch {
+    showToast(`Room code: ${net.roomCode}`, 3000);
+  }
+});
+
+els.btnCopyLink.addEventListener("click", async () => {
+  if (!net.roomCode) return;
+  const link = `${location.origin}${location.pathname}#room=${net.roomCode}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast("Invite link copied!");
+  } catch {
+    showToast(link, 3500);
+  }
+});
+
+els.btnTapAudio.addEventListener("click", async () => {
+  try {
+    els.remoteVideo.muted = false;
+    await els.remoteVideo.play();
+    els.btnTapAudio.hidden = true;
+    showToast("Sound enabled");
+  } catch {
+    showToast("Tap screen to enable audio");
+  }
+});
+
 els.btnOpenRom.addEventListener("click", () => els.romInput.click());
 els.btnChooseFile.addEventListener("click", () => els.romInput.click());
 els.romInput.addEventListener("change", (e) => {
@@ -554,8 +1187,7 @@ els.btnForgetRom.addEventListener("click", async () => {
 els.btnSaveState.addEventListener("click", () => {
   const gm = window.EJS_emulator?.gameManager;
   if (!gm?.quickSave) return;
-  const ok = gm.quickSave(1);
-  showToast(ok ? "Quick saved (slot 1)" : "Quick save failed");
+  showToast(gm.quickSave(1) ? "Quick saved (slot 1)" : "Quick save failed");
 });
 
 els.btnLoadState.addEventListener("click", () => {
@@ -612,19 +1244,6 @@ els.btnTogglePad.addEventListener("click", () => {
   setTimeout(() => window.EJS_emulator?.handleResize?.(), 80);
 });
 
-els.btnFullscreen.addEventListener("click", () => {
-  if (document.fullscreenElement || document.webkitFullscreenElement) {
-    (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
-    try {
-      screen.orientation?.unlock?.();
-    } catch {
-      // ignore
-    }
-  } else {
-    enterFullscreenLandscape();
-  }
-});
-
 els.btnRotateFullscreen.addEventListener("click", enterFullscreenLandscape);
 els.btnForceLandscape.addEventListener("click", () => setForceLandscape(true));
 els.btnRotateToggle.addEventListener("click", () => {
@@ -633,6 +1252,15 @@ els.btnRotateToggle.addEventListener("click", () => {
 els.btnDismissRotate.addEventListener("click", () => {
   rotateDismissed = true;
   updateRotateHint();
+});
+
+els.btnFullscreen.addEventListener("click", () => {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+    try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
+  } else {
+    enterFullscreenLandscape();
+  }
 });
 
 els.btnErrorClose.addEventListener("click", () => {
@@ -655,11 +1283,9 @@ els.btnErrorClose.addEventListener("click", () => {
   });
 });
 els.dropZone.addEventListener("drop", (e) => {
-  const file = e.dataTransfer?.files?.[0];
-  handleSelectedFile(file);
+  handleSelectedFile(e.dataTransfer?.files?.[0]);
 });
 
-// Orientation listeners
 window.addEventListener("resize", () => {
   updateRotateHint();
   window.EJS_emulator?.handleResize?.();
@@ -673,14 +1299,24 @@ window.addEventListener("orientationchange", () => {
 
 // Boot initialization
 (async function init() {
+  setOnlineMode("turn");
   updateRotateHint();
 
   const saved = await idbGet(KEY_SAVED);
   renderSavedMeta(saved);
 
+  // Auto-open Join dialog if opened via invite link (#room=XXXX)
+  const roomMatch = location.hash.match(/room=([A-Za-z0-9]{4,8})/);
+  if (roomMatch) {
+    const code = roomMatch[1].toUpperCase();
+    els.joinCodeInput.value = code;
+    openOnlineModal("join");
+  }
+
   const pending = await idbGet(KEY_PENDING);
   if (pending?.buffer) {
     await idbDel(KEY_PENDING);
-    await launchRom(pending.name, pending.buffer);
+    const meta = pending.core ? parseRomInfo(pending.name, pending.buffer, pending.core) : null;
+    await launchRom(pending.name, pending.buffer, meta);
   }
 })();

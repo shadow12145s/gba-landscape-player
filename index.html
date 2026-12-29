@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="screen-orientation" content="landscape" />
-  <title>PocketAdvance — Landscape GBA Player</title>
+  <title>PocketAdvance — Landscape Retro Player (Online P1/P2)</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
@@ -27,11 +27,96 @@
         </svg>
       </div>
       <h2>Rotate to Landscape</h2>
-      <p>This player is designed for horizontal play with side thumb controls.</p>
+      <p>Designed for horizontal play with side thumb controls and online P1/P2 multiplayer.</p>
       <div class="rotate-actions">
         <button id="btnRotateFullscreen" class="btn btn-primary" type="button">Fullscreen Landscape</button>
         <button id="btnForceLandscape" class="btn btn-secondary" type="button">Force Landscape View</button>
         <button id="btnDismissRotate" class="btn btn-ghost" type="button">Continue in Portrait</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Online P1/P2 Modal -->
+  <div id="onlineModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Online P1 and P2 Multiplayer" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2>Online P1 / P2</h2>
+          <p class="modal-sub">Peer-to-peer WebRTC — P2 needs no ROM file.</p>
+        </div>
+        <button id="btnCloseOnline" class="icon-close" type="button" aria-label="Close online menu">✕</button>
+      </div>
+
+      <div class="mode-tabs" role="tablist">
+        <button id="tabHost" class="tab-btn active" type="button" role="tab" aria-selected="true">Host (P1)</button>
+        <button id="tabJoin" class="tab-btn" type="button" role="tab" aria-selected="false">Join (P2)</button>
+      </div>
+
+      <!-- Host (P1) Panel -->
+      <div id="panelHost" class="modal-panel">
+        <div class="field-group">
+          <span class="field-label">Multiplayer Mode</span>
+          <div class="chip-row" id="modeChips">
+            <button class="chip" type="button" data-mode="dual" title="Separate Player 1 & Player 2 controllers (NES, SNES, Genesis, N64)">P1 + P2</button>
+            <button class="chip" type="button" data-mode="turn" title="Take turns controlling Player 1 (works on GBA, GB, GBC & any game)">Turn Swap</button>
+            <button class="chip" type="button" data-mode="coop" title="Both players control Player 1 at the same time">Co-op P1</button>
+          </div>
+          <p id="modeDesc" class="field-hint"></p>
+        </div>
+
+        <div id="hostIdleBox" class="action-stack">
+          <button id="btnCreateRoom" class="btn btn-primary" type="button">Create Online Room</button>
+          <p class="tiny-note">You can create a room before or after loading your ROM. Best over Wi-Fi / standard NAT.</p>
+        </div>
+
+        <div id="hostActiveBox" class="room-box" hidden>
+          <div class="room-code-row">
+            <div>
+              <span class="field-label">Room Code</span>
+              <div id="hostRoomCode" class="room-code">------</div>
+            </div>
+            <div class="room-btns">
+              <button id="btnCopyCode" class="btn btn-secondary btn-sm" type="button">Copy Code</button>
+              <button id="btnCopyLink" class="btn btn-primary btn-sm" type="button">Copy Link</button>
+            </div>
+          </div>
+
+          <div class="status-line">
+            <span id="hostDot" class="dot"></span>
+            <span id="hostStatusText">Waiting for Player 2…</span>
+            <span id="hostPing" class="ping-pill" hidden></span>
+          </div>
+
+          <div id="turnBox" class="turn-box" hidden>
+            <span>Active control: <strong id="activeTurnLabel">P1</strong></span>
+            <button id="btnSwapTurn" class="btn btn-secondary btn-sm" type="button">Swap P1 ↔ P2</button>
+          </div>
+
+          <button id="btnCloseRoom" class="btn btn-danger-outline btn-sm" type="button">Stop Room</button>
+        </div>
+      </div>
+
+      <!-- Join (P2) Panel -->
+      <div id="panelJoin" class="modal-panel" hidden>
+        <div id="joinIdleBox" class="field-group">
+          <label class="field-label" for="joinCodeInput">Enter Host Room Code</label>
+          <div class="join-row">
+            <input id="joinCodeInput" class="code-input" type="text" maxlength="10" placeholder="e.g. 7K2M" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button id="btnJoinRoom" class="btn btn-primary" type="button">Join as P2</button>
+          </div>
+          <p id="joinError" class="error-inline" hidden></p>
+          <p class="tiny-note">You'll receive P1's live screen & audio and control the game with your landscape pad.</p>
+        </div>
+
+        <div id="joinActiveBox" class="room-box" hidden>
+          <div class="status-line">
+            <span id="joinDot" class="dot"></span>
+            <span id="joinStatusText">Connecting…</span>
+            <span id="joinPing" class="ping-pill" hidden></span>
+          </div>
+          <p id="joinMetaText" class="field-hint"></p>
+          <button id="btnLeaveRoom" class="btn btn-danger-outline btn-sm" type="button">Leave Room</button>
+        </div>
       </div>
     </div>
   </div>
@@ -44,9 +129,19 @@
         <img src="./icon.svg" alt="" class="brand-icon" width="20" height="20" />
         <span class="brand-name">PocketAdvance</span>
         <span id="romBadge" class="rom-badge" hidden></span>
+        <span id="netBadge" class="net-badge" hidden></span>
       </div>
 
       <nav class="toolbar" aria-label="Player controls">
+        <button id="btnOnline" class="tb-btn tb-online" type="button" title="Online P1/P2 Multiplayer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="tb-label">P1/P2</span>
+        </button>
+
+        <button id="btnQuickSwap" class="tb-btn" type="button" title="Swap active turn P1 ↔ P2" hidden>
+          <span id="quickSwapLabel" class="tb-label-always">P1</span>
+        </button>
+
         <button id="btnOpenRom" class="tb-btn" type="button" title="Load ROM file">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           <span class="tb-label">ROM</span>
@@ -54,17 +149,14 @@
 
         <button id="btnSaveState" class="tb-btn" type="button" title="Quick save state (slot 1)" disabled>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-          <span class="tb-label">Save</span>
         </button>
 
         <button id="btnLoadState" class="tb-btn" type="button" title="Quick load state (slot 1)" disabled>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-          <span class="tb-label">Load</span>
         </button>
 
         <button id="btnFastForward" class="tb-btn" type="button" title="Toggle fast forward (2×)" aria-pressed="false" disabled>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
-          <span class="tb-label">2×</span>
         </button>
 
         <button id="btnMute" class="tb-btn" type="button" title="Toggle sound" aria-pressed="false" disabled>
@@ -118,19 +210,44 @@
         <div id="screenFrame" class="screen-frame">
           <div id="game" class="game-mount"></div>
 
+          <!-- Remote P2 video stream -->
+          <video id="remoteVideo" class="remote-video" autoplay playsinline hidden></video>
+          <button id="btnTapAudio" class="audio-unmute-btn" type="button" hidden>Tap to Enable Sound</button>
+          <div id="guestWaitOverlay" class="boot-overlay" hidden>
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="guestWaitText">Waiting for P1 to start the game…</p>
+          </div>
+
           <!-- Launcher overlay when no ROM is active -->
           <div id="launcher" class="launcher">
             <div class="launcher-inner" id="dropZone">
-              <div class="launcher-badge">mGBA Core • Local Only</div>
-              <h1>Load Your GBA Game</h1>
+              <div class="launcher-badge">GBA · NES · SNES · Genesis · Online P1/P2</div>
+              <h1>Load Your Game</h1>
               <p class="launcher-sub">
-                Runs 100% in your browser — your ROM file is never uploaded anywhere.
-                Supports <code>.gba</code>, <code>.gb</code>, <code>.gbc</code>, and <code>.zip</code>.
+                Runs 100% locally in your browser — ROMs are never uploaded. Supports <code>.gba</code>, <code>.gb</code>, <code>.gbc</code>, <code>.nes</code>, <code>.sfc</code>, <code>.md</code>, <code>.n64</code>, <code>.z64</code>, <code>.zip</code>.
               </p>
 
               <div class="launcher-actions">
-                <button id="btnChooseFile" class="btn btn-primary" type="button">Choose ROM File</button>
-                <button id="btnResumeSaved" class="btn btn-secondary" type="button" hidden>Resume Last Game</button>
+                <button id="btnChooseFile" class="btn btn-primary" type="button">Choose ROM</button>
+                <button id="btnResumeSaved" class="btn btn-secondary" type="button" hidden>Resume Last</button>
+                <button id="btnOpenOnlineLauncher" class="btn btn-secondary" type="button">Join P2</button>
+              </div>
+
+              <div class="console-row">
+                <label for="coreSelect">Core:</label>
+                <select id="coreSelect" class="core-select">
+                  <option value="auto">Auto-detect</option>
+                  <option value="gba">GBA (mGBA)</option>
+                  <option value="nes">NES (2P)</option>
+                  <option value="snes">SNES (2P)</option>
+                  <option value="segaMD">Genesis / MD (2P)</option>
+                  <option value="gb">GB / GBC</option>
+                  <option value="n64">N64 (2P)</option>
+                </select>
+                <label class="remember-toggle">
+                  <input id="chkRemember" type="checkbox" checked />
+                  <span>Remember</span>
+                </label>
               </div>
 
               <div id="romMeta" class="rom-meta" hidden>
@@ -141,11 +258,6 @@
                 <button id="btnForgetRom" class="btn btn-text" type="button">Forget</button>
               </div>
 
-              <label class="remember-toggle">
-                <input id="chkRemember" type="checkbox" checked />
-                <span>Remember ROM on this device (IndexedDB)</span>
-              </label>
-
               <div class="keys-hint">
                 Keyboard: <kbd>Arrows</kbd> Move · <kbd>Z</kbd> B · <kbd>X</kbd> A · <kbd>Q</kbd>/<kbd>E</kbd> L/R · <kbd>Shift</kbd> Select · <kbd>Enter</kbd> Start
               </div>
@@ -155,7 +267,7 @@
           <!-- Loading indicator while WASM core initializes -->
           <div id="bootOverlay" class="boot-overlay" hidden>
             <div class="spinner" aria-hidden="true"></div>
-            <p id="bootStatus">Starting mGBA core…</p>
+            <p id="bootStatus">Starting emulator core…</p>
           </div>
 
           <!-- Error banner -->
@@ -171,6 +283,8 @@
         <button class="shoulder-btn" type="button" data-btn="11" aria-label="R shoulder button">R</button>
 
         <div class="ab-cluster" role="group" aria-label="Action buttons">
+          <button class="action-btn btn-y" type="button" data-btn="1" aria-label="Y button">Y</button>
+          <button class="action-btn btn-x" type="button" data-btn="9" aria-label="X button">X</button>
           <button class="action-btn btn-b" type="button" data-btn="0" aria-label="B button">B</button>
           <button class="action-btn btn-a" type="button" data-btn="8" aria-label="A button">A</button>
         </div>
@@ -180,7 +294,7 @@
     </main>
 
     <!-- Hidden file input -->
-    <input id="romInput" type="file" accept=".gba,.gb,.gbc,.zip,application/octet-stream,application/zip" hidden />
+    <input id="romInput" type="file" accept=".gba,.gb,.gbc,.nes,.fds,.sfc,.smc,.snes,.md,.gen,.smd,.bin,.n64,.z64,.v64,.zip,application/octet-stream,application/zip" hidden />
 
     <!-- Toast feedback -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

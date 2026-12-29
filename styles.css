@@ -14,8 +14,9 @@
   --accent-glow: rgba(124, 92, 255, 0.35);
   --btn-a: #8668ff;
   --btn-b: #6144df;
+  --ok: #34d399;
+  --warn: #fbbf24;
   --danger: #ff5f6d;
-  --radius-shell: 22px;
   --top-h: 42px;
   --pad-grip-w: clamp(136px, 21vw, 224px);
 }
@@ -51,7 +52,7 @@ kbd {
   display: none !important;
 }
 
-/* Hide EmulatorJS default overlapping virtual gamepad & let our grip controls handle touch */
+/* Hide EmulatorJS default overlapping virtual gamepad */
 .ejs_virtualGamepad_parent,
 .ejs_virtualGamepad_open {
   display: none !important;
@@ -81,8 +82,8 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 12px;
-  background: rgba(9, 12, 18, 0.72);
+  padding: 0 10px;
+  background: rgba(9, 12, 18, 0.78);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -92,7 +93,7 @@ kbd {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   flex-shrink: 0;
 }
@@ -109,25 +110,41 @@ kbd {
   white-space: nowrap;
 }
 
-.rom-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: #c7b8ff;
-  background: rgba(124, 92, 255, 0.18);
-  border: 1px solid rgba(124, 92, 255, 0.35);
-  padding: 2px 8px;
+.rom-badge,
+.net-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
   border-radius: 999px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 24vw;
+}
+
+.rom-badge {
+  color: #c7b8ff;
+  background: rgba(124, 92, 255, 0.18);
+  border: 1px solid rgba(124, 92, 255, 0.35);
+  max-width: 18vw;
+}
+
+.net-badge {
+  color: #a7f3d0;
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
+.net-badge.waiting {
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.15);
+  border-color: rgba(251, 191, 36, 0.4);
 }
 
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -141,16 +158,16 @@ kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 30px;
-  min-width: 30px;
-  padding: 0 8px;
+  gap: 4px;
+  height: 29px;
+  min-width: 28px;
+  padding: 0 6px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
@@ -174,6 +191,17 @@ kbd {
   background: rgba(124, 92, 255, 0.24);
   border-color: rgba(124, 92, 255, 0.55);
   color: #e4dcff;
+}
+
+.tb-btn.tb-online.live {
+  background: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+}
+
+.tb-label-always {
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .tb-btn .icon-vol-off {
@@ -219,7 +247,7 @@ body:not(.pad-visible) .grip {
 /* Shoulder buttons (L / R) */
 .shoulder-btn {
   width: clamp(72px, 68%, 126px);
-  height: clamp(34px, 9.5vh, 46px);
+  height: clamp(32px, 9.2vh, 44px);
   border-radius: 14px;
   border: 1px solid var(--border-strong);
   background: linear-gradient(180deg, #273147 0%, #171d2b 100%);
@@ -323,7 +351,7 @@ body:not(.pad-visible) .grip {
   z-index: 2;
 }
 
-/* Action buttons (B / A angled like GBA) */
+/* Action buttons */
 .ab-cluster {
   position: relative;
   width: clamp(120px, 30vh, 160px);
@@ -360,12 +388,65 @@ body:not(.pad-visible) .grip {
   background: radial-gradient(circle at 32% 28%, #a18aff, var(--btn-a) 68%, #5034cc 100%);
 }
 
+/* X / Y hidden unless SNES/N64 4-button core is active */
+.btn-x,
+.btn-y {
+  display: none;
+}
+
+body.buttons-4 .action-btn {
+  width: clamp(42px, 11.5vh, 56px);
+  height: clamp(42px, 11.5vh, 56px);
+  font-size: clamp(14px, 3.4vh, 18px);
+}
+
+body.buttons-4 .btn-x,
+body.buttons-4 .btn-y {
+  display: block;
+}
+
+body.buttons-4 .btn-x {
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  background: radial-gradient(circle at 32% 28%, #60a5fa, #2563eb 72%, #1d4ed8 100%);
+}
+
+body.buttons-4 .btn-y {
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  background: radial-gradient(circle at 32% 28%, #34d399, #059669 72%, #047857 100%);
+}
+
+body.buttons-4 .btn-a {
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+body.buttons-4 .btn-b {
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+}
+
 .action-btn.pressed {
   transform: translateY(2px) scale(0.93);
   filter: brightness(1.18);
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.25),
     0 0 20px var(--accent-glow);
+}
+
+body.buttons-4 .btn-x.pressed,
+body.buttons-4 .btn-b.pressed {
+  transform: translateX(-50%) scale(0.92);
+}
+
+body.buttons-4 .btn-y.pressed,
+body.buttons-4 .btn-a.pressed {
+  transform: translateY(-50%) scale(0.92);
 }
 
 /* SELECT / START pills */
@@ -424,15 +505,47 @@ body:not(.pad-visible) .grip {
   justify-content: center;
 }
 
+body.aspect-4-3 .screen-frame {
+  aspect-ratio: 4 / 3;
+  max-width: calc((100dvh - var(--top-h) - 24px) * 1.3333);
+}
+
 .game-mount {
   width: 100%;
   height: 100%;
   background: #000;
 }
 
-.game-mount canvas {
+.game-mount canvas,
+.remote-video {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+.remote-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  z-index: 8;
+}
+
+.audio-unmute-btn {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  border: 1px solid rgba(124, 92, 255, 0.6);
+  background: rgba(12, 16, 26, 0.9);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
 }
 
 /* Launcher inside the screen frame */
@@ -443,7 +556,7 @@ body:not(.pad-visible) .grip {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(6px, 2.2vh, 22px);
+  padding: clamp(6px, 2vh, 18px);
   overflow-y: auto;
   background:
     radial-gradient(circle at 50% 0%, rgba(124, 92, 255, 0.22), transparent 55%),
@@ -454,7 +567,7 @@ body:not(.pad-visible) .grip {
   width: 100%;
   max-width: 440px;
   text-align: center;
-  padding: clamp(8px, 2.2vh, 20px) clamp(10px, 2.6vw, 22px);
+  padding: clamp(7px, 2vh, 18px) clamp(10px, 2.4vw, 20px);
   border: 1px dashed rgba(167, 139, 250, 0.35);
   border-radius: 12px;
   background: rgba(18, 24, 36, 0.78);
@@ -470,7 +583,7 @@ body:not(.pad-visible) .grip {
   display: inline-block;
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #c4b5fd;
   background: rgba(124, 92, 255, 0.18);
@@ -489,10 +602,10 @@ body:not(.pad-visible) .grip {
 
 .launcher-sub {
   margin: 0 auto 7px;
-  font-size: clamp(10.5px, 2vh, 13px);
+  font-size: clamp(10px, 1.9vh, 12px);
   line-height: 1.3;
   color: var(--muted);
-  max-width: 38ch;
+  max-width: 42ch;
 }
 
 .launcher-sub code {
@@ -508,14 +621,35 @@ body:not(.pad-visible) .grip {
   margin-bottom: 6px;
 }
 
+.console-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.core-select {
+  background: #101624;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  font-size: clamp(12px, 2.7vh, 14px);
+  font-size: clamp(11px, 2.4vh, 13px);
   font-weight: 700;
-  padding: clamp(7px, 1.6vh, 10px) clamp(12px, 2.6vw, 18px);
+  padding: clamp(6px, 1.3vh, 9px) clamp(11px, 2.2vw, 16px);
   border: 1px solid transparent;
   cursor: pointer;
   transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
@@ -523,6 +657,12 @@ body:not(.pad-visible) .grip {
 
 .btn:active {
   transform: scale(0.97);
+}
+
+.btn-sm {
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 8px;
 }
 
 .btn-primary {
@@ -545,6 +685,12 @@ body:not(.pad-visible) .grip {
   background: rgba(255, 255, 255, 0.15);
 }
 
+.btn-danger-outline {
+  background: transparent;
+  border-color: rgba(255, 95, 109, 0.5);
+  color: #ff9aa3;
+}
+
 .btn-ghost {
   background: transparent;
   border-color: var(--border-strong);
@@ -554,7 +700,7 @@ body:not(.pad-visible) .grip {
 .btn-text {
   background: transparent;
   color: #ff9aa3;
-  padding: 4px 8px;
+  padding: 3px 7px;
   font-size: 11px;
 }
 
@@ -562,21 +708,21 @@ body:not(.pad-visible) .grip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin: 0 auto 8px;
-  padding: 6px 10px;
+  gap: 8px;
+  margin: 4px auto 0;
+  padding: 4px 8px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border);
   text-align: left;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .rom-meta-info {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .rom-meta-info strong {
@@ -593,7 +739,7 @@ body:not(.pad-visible) .grip {
 .remember-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 11px;
   color: var(--muted);
   cursor: pointer;
@@ -604,7 +750,7 @@ body:not(.pad-visible) .grip {
 }
 
 .keys-hint {
-  margin-top: clamp(6px, 1.4vh, 10px);
+  margin-top: 6px;
   font-size: 10px;
   color: #7c88a3;
 }
@@ -617,7 +763,7 @@ body:not(.pad-visible) .grip {
   color: #cbd5f0;
 }
 
-/* Boot overlay */
+/* Boot overlay / error */
 .boot-overlay,
 .error-banner {
   position: absolute;
@@ -627,7 +773,7 @@ body:not(.pad-visible) .grip {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   padding: 16px;
   background: rgba(7, 9, 14, 0.92);
   text-align: center;
@@ -642,8 +788,8 @@ body:not(.pad-visible) .grip {
 }
 
 .spinner {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 3px solid rgba(124, 92, 255, 0.22);
   border-top-color: var(--accent);
@@ -654,6 +800,252 @@ body:not(.pad-visible) .grip {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Online Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(5, 8, 14, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 420px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.modal-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.icon-close {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: rgba(124, 92, 255, 0.28);
+  color: #fff;
+}
+
+.modal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.chip-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  flex: 1;
+  min-width: 84px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chip.active {
+  background: rgba(124, 92, 255, 0.28);
+  border-color: rgba(167, 139, 250, 0.7);
+  color: #fff;
+}
+
+.field-hint,
+.tiny-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.error-inline {
+  margin: 0;
+  font-size: 12px;
+  color: #ff9aa3;
+}
+
+.action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.room-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border);
+}
+
+.room-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.room-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #c4b5fd;
+}
+
+.room-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--warn);
+  flex-shrink: 0;
+}
+
+.dot.ok {
+  background: var(--ok);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+
+.dot.err {
+  background: var(--danger);
+}
+
+.ping-pill {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a7f3d0;
+  background: rgba(52, 211, 153, 0.14);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.turn-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(124, 92, 255, 0.12);
+  border: 1px solid rgba(124, 92, 255, 0.35);
+  font-size: 12px;
+}
+
+.join-row {
+  display: flex;
+  gap: 8px;
+}
+
+.code-input {
+  flex: 1;
+  min-width: 0;
+  background: #0d121d;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 /* Rotate prompt (portrait mobile) */
@@ -716,10 +1108,10 @@ body:not(.pad-visible) .grip {
   left: 50%;
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  z-index: 90;
+  z-index: 120;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(15, 20, 32, 0.92);
+  background: rgba(15, 20, 32, 0.94);
   border: 1px solid rgba(124, 92, 255, 0.5);
   color: #eef2ff;
   font-size: 12px;
@@ -729,7 +1121,7 @@ body:not(.pad-visible) .grip {
   white-space: nowrap;
 }
 
-/* Forced CSS landscape mode (for phones with Auto-Rotate disabled) */
+/* Forced CSS landscape mode */
 body.force-landscape .shell {
   position: fixed;
   top: 50%;
@@ -749,8 +1141,8 @@ body.force-landscape .brand-name {
 }
 
 body.force-landscape .btn {
-  padding: 6px 12px;
-  font-size: 12px;
+  padding: 6px 11px;
+  font-size: 11.5px;
 }
 
 body.force-landscape .launcher-inner {
@@ -764,17 +1156,18 @@ body.force-landscape .screen-frame {
   max-height: 100%;
 }
 
-/* Compact landscape phones (e.g. 640x360, 844x390) */
+body.force-landscape.aspect-4-3 .screen-frame {
+  max-width: calc((100vw - 36px - 12px) * 1.3333);
+}
+
+/* Compact landscape phones */
 @media (max-height: 460px) and (orientation: landscape) {
   :root {
     --top-h: 36px;
     --pad-grip-w: clamp(128px, 20vw, 178px);
   }
 
-  .tb-label {
-    display: none;
-  }
-
+  .tb-label,
   .keys-hint {
     display: none;
   }
@@ -783,9 +1176,13 @@ body.force-landscape .screen-frame {
     border-radius: 10px;
     max-width: calc((100dvh - var(--top-h) - 12px) * 1.5);
   }
+
+  body.aspect-4-3 .screen-frame {
+    max-width: calc((100dvh - var(--top-h) - 12px) * 1.3333);
+  }
 }
 
-/* Narrow portrait fallback if user dismisses rotate hint (and not forced landscape) */
+/* Narrow portrait fallback */
 @media (orientation: portrait) {
   body:not(.force-landscape) .handheld-stage {
     flex-wrap: wrap;
@@ -814,7 +1211,7 @@ body.force-landscape .screen-frame {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   .top-bar {
     gap: 4px;
     padding: 0 6px;
@@ -832,9 +1229,9 @@ body.force-landscape .screen-frame {
   }
 
   .tb-btn {
-    min-width: 28px;
+    min-width: 26px;
     height: 28px;
-    padding: 0 5px;
+    padding: 0 4px;
   }
 }
 
